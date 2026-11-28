@@ -75,7 +75,9 @@ jobs:
           file: ./edge-server/target/docker/edge-server/build/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: fielcapao/microservices-design-patterns-edge-server:latest
+          tags: |
+            fielcapao/microservices-design-patterns-edge-server:latest
+            fielcapao/microservices-design-patterns-edge-server:${{ github.sha }}
 
       - name: Image digest
         run: echo ${{ steps.docker_build.outputs.digest }}

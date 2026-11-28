@@ -69,7 +69,9 @@ jobs:
           file: ./php-service/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: fielcapao/microservices-design-patterns-php-service:latest
+          tags: |
+            fielcapao/microservices-design-patterns-php-service:latest
+            fielcapao/microservices-design-patterns-php-service:${{ github.sha }}
           build-args: |
             PORT=8088
 

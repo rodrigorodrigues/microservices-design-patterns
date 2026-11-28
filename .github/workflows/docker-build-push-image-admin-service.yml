@@ -75,7 +75,9 @@ jobs:
           file: ./admin-server/target/docker/admin-server/build/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: fielcapao/microservices-design-patterns-admin-service:latest
+          tags: |
+            fielcapao/microservices-design-patterns-admin-service:latest
+            fielcapao/microservices-design-patterns-admin-service:${{ github.sha }}
 
       - name: Image digest
         run: echo ${{ steps.docker_build.outputs.digest }}
