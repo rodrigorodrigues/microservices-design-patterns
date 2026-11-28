@@ -1,0 +1,148 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: kotlin-service
+  annotations:
+    cloud.google.com/app-protocols: '{"https-port":"HTTPS","http-port":"HTTP"}'
+  labels:
+    app: kotlin-service
+    spring-boot: "true"
+spec:
+  ports:
+    - name: https-port
+      port: 8443
+    - name: http-port
+      port: 9092
+  selector:
+    app: kotlin-service
+    version: v4   # stable release only; the canary (kotlin-service-canary.yml) has its own Service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kotlin-service
+  labels:
+    app: kotlin-service
+spec:
+  selector:
+    matchLabels:
+      app: kotlin-service
+  replicas: 1
+  template:
+    metadata:
+      annotations:
+        proxy.istio.io/config: '{"proxyStatsMatcher":{"inclusionRegexps":[".*rbac.*"]}}'   # keep Envoy RBAC stats (dry-run policies)
+      labels:
+        app: kotlin-service
+        version: v4
+    spec:
+      # Node placement (2026-11-24): keep JVMs off node1 (1.8 GB) and image pulls off node5 (flash).
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: NotIn
+                values:
+                - node1
+                - node5
+      serviceAccountName: kotlin-service   # own mesh identity (Istio AuthorizationPolicies)
+      containers:
+        - name: kotlin-service
+          image: fielcapao/microservices-design-patterns-kotlin-service:latest
+          resources:
+            requests:
+              memory: "256Mi"
+            limits:
+              memory: "512Mi"
+          volumeMounts:
+            - name: spendingbetter-jks
+              mountPath: "/etc/ssl_certs"
+              readOnly: true
+            - name: spendingbetter-pub-key
+              mountPath: "/etc/ssl_certs_pub"
+              readOnly: true
+          env:
+            - name: LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_CLOUD
+              value: trace
+            - name: SPRING_CLOUD_BOOTSTRAP_ENABLED
+              value: "true"
+            - name: JAVA_OPTS
+              value: --enable-preview -Xss256K -Xms1M -XX:+UseSerialGC -Djava.compiler=none -XX:ReservedCodeCacheSize=2496k -XX:MaxDirectMemorySize=1M -Xms256m -Xmx512m
+            - name: OTEL_JAVA_GLOBAL_AUTOCONFIGURE_ENABLED
+              value: "true"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://opentelemetry-collector.default.svc.cluster.local:4318
+            - name: OTEL_JAVAAGENT_DEBUG
+              value: "true"             
+            - name: OTEL_JAVAAGENT_ENABLED
+              value: "true"               
+            - name: OTEL_PROPAGATORS
+              value: tracecontext,b3
+            - name: OTEL_PROPAGATORS_ENABLED
+              value: "true"                
+            - name: SPRING_PROFILES_ACTIVE
+              value: prod
+            - name: SPRING_MONGODB_URI
+              value: "<REDACTED>"
+            - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
+              value: kafka:9092
+            - name: SPRING_KAFKA_CONSUMER_AUTO_OFFSET_RESET
+              value: latest
+            # Swagger behind the Istio gateway (/swagger/...): build links with X-Forwarded-Prefix/-Proto.
+            - name: SERVER_FORWARD_HEADERS_STRATEGY
+              value: framework
+            - name: SERVER_PORT
+              value: "9092"
+            - name: SPRING_MONGODB_DATABASE
+              value: test #docker
+            - name: SPRING_CLOUD_CONSUL_ENABLED
+              value: "false"
+            - name: OPENTRACING_JAEGER_UDP_SENDER_HOST
+              value: jaeger
+            - name: SPRING_CLOUD_KUBERNETES_CONFIG_NAMESPACE
+              value: "default"
+            - name: com.microservice.authentication.jwt.publicKeyStore #PUBLIC-KEYSTORE
+              value: "<REDACTED>"
+            - name: COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_STORE_PASSWORD #KEYSTORE_PASSWORD
+              value: "<REDACTED>"
+            - name: COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_ALIAS #KEYSTORE_ALIAS
+              value: spendingbetter              
+            - name: LOGGING_LEVEL_COM_MICROSERVICE_KOTLIN
+              value: trace
+            #- name: LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY
+            #  value: "<REDACTED>"
+          ports:
+            - containerPort: 9092
+          # Startup budget 240s; replaces initialDelaySeconds on the probes below,
+          # which made every restart take ~17 min to become ready.
+          startupProbe:
+            httpGet:
+              scheme: HTTP
+              path: /actuator/health/readiness
+              port: 9092
+            periodSeconds: 10
+            failureThreshold: 24
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /actuator/health/liveness
+              port: 9092
+            periodSeconds: 10
+            timeoutSeconds: 3
+          readinessProbe:
+              httpGet:
+                  scheme: HTTP
+                  path: /actuator/health/readiness
+                  port: 9092
+              periodSeconds: 5
+              timeoutSeconds: 3
+      volumes:
+        - name: spendingbetter-jks
+          secret:
+            secretName: spendingbetter-jks
+        - name: spendingbetter-pub-key
+          secret:
+            secretName: spendingbetter-pub-key

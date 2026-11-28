@@ -1,0 +1,19 @@
+# Exercise 1: canary. Subsets by the version label, 90/10 split regardless of how many pods each version has.
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata: { name: whoami, namespace: mesh-lab }
+spec:
+  host: whoami
+  subsets:
+    - { name: v1, labels: { version: v1 } }
+    - { name: v2, labels: { version: v2 } }
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata: { name: whoami, namespace: mesh-lab }
+spec:
+  hosts: [whoami]
+  http:
+    - route:
+        - { destination: { host: whoami, subset: v1 }, weight: 90 }
+        - { destination: { host: whoami, subset: v2 }, weight: 10 }

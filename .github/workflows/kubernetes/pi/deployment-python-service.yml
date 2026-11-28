@@ -1,0 +1,114 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: python-service
+  annotations:
+    cloud.google.com/app-protocols: '{"https-port":"HTTPS","http-port":"HTTP"}'
+  labels:
+    app: python-service
+spec:
+  ports:
+    - name: https-port
+      port: 8443
+    - name: http-port
+      port: 3005
+  selector:
+    app: python-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: python-service
+spec:
+  selector:
+    matchLabels:
+      app: python-service
+  replicas: 1
+  template:
+    metadata:
+      annotations:
+        proxy.istio.io/config: '{"proxyStatsMatcher":{"inclusionRegexps":[".*rbac.*"]}}'   # keep Envoy RBAC stats (dry-run policies)
+      labels:
+        app: python-service
+        version: v2
+    spec:
+      # Node placement (2026-11-24): keep JVMs off node1 (1.8 GB) and image pulls off node5 (flash).
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: NotIn
+                values:
+                - node1
+                - node5
+      serviceAccountName: python-service   # own mesh identity (Istio AuthorizationPolicies)
+      containers:
+        - name: python-service
+          #image: 192.168.1.200:5000/python-service
+          image: fielcapao/microservices-design-patterns-python-service:latest
+          resources:
+            requests:
+              memory: "256Mi"
+#              cpu: "30m"
+            limits:
+              memory: "512Mi"
+#              cpu: "30m"
+          volumeMounts:
+            - name: spendingbetter-pub-key-new
+              mountPath: "/etc/ssl_certs_pub"
+              readOnly: true
+          env:
+            - name: SERVER_PORT
+              value: "3005"
+            - name: SPRING_PROFILES_ACTIVE
+              value: kubernetes,prod
+            - name: MONGODB_URI
+              value: "<REDACTED>"
+            - name: UPLOAD_FOLDER
+              value: /tmp
+            - name: JWT_PUBLIC_KEY
+              value: "<REDACTED>"
+            - name: ENV_FILE_LOCATION
+              value: ./.env
+                #- name: JWT_ALGORITHM
+                #value: RS256
+            - name: LOG_LEVEL
+              value: TRACE
+            - name: JAEGER_HOST
+              value: jaeger-collector.istio-system.svc.cluster.local
+            - name: JWKS_URL
+              value: https://spendingbetter.com/.well-known/jwks.json                
+            - name: JWKS_VALIDATION
+              value: "true"
+          ports:
+            - containerPort: 3005
+          # Startup budget 180s; replaces initialDelaySeconds on the probes below,
+          # which made every restart take ~17 min to become ready.
+          startupProbe:
+            httpGet:
+              scheme: HTTP
+              path: /actuator/health
+              port: 3005
+            periodSeconds: 10
+            failureThreshold: 18
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /actuator/health
+              port: 3005
+            periodSeconds: 10
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /actuator/health
+              port: 3005
+            periodSeconds: 5
+            timeoutSeconds: 3
+      volumes:
+        - name: spendingbetter-pub-key-new
+          secret:
+            secretName: spendingbetter-pub-key-new

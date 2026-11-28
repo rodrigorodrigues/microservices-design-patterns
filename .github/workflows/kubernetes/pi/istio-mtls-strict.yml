@@ -1,0 +1,77 @@
+# Istio mTLS for the default namespace: STRICT, except ports that callers without a sidecar must reach.
+#
+# Plaintext callers found on 2026-11-22:
+#   - Traefik (kube-system, no sidecar) -> services it still calls directly: authentication-service, react-webapp,
+#     daniel-newcount-service. The /api routes and the Swagger UIs go through the Istio gateway (mTLS).
+#     Since 2026-11-25 the /api routes go through the Istio ingress gateway (mTLS, api-via-istio-gateway.yml), so
+#     python, go, quarkus, rust, dotnet and php have no plaintext exception any more.
+#     (traefik-admin-auth, also sidecar-less, only calls authentication-service:9999, covered below)
+#   - opentelemetry-collector (default, not injected) -> tempo:4317
+#   - Grafana (istio-system, no sidecar) -> tempo:3100
+#   - clients outside the cluster -> postgres / pgvector NodePorts (5432)
+# Everything else (service-to-service calls, mysql, pgadmin, the services' other ports, tempo's other ports) is now
+# mTLS-only. redis keeps its own redis-permissive policy. A workload policy wins over the namespace policy; ports not
+# listed under portLevelMtls inherit STRICT.
+#
+# New service behind Traefik? Add an ingress-<app> policy for its port, or Traefik gets connection resets.
+# Rollback: kubectl delete -f ~/k8s-files/istio-mtls-strict.yml
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata: { name: default, namespace: default }
+spec:
+  mtls: { mode: STRICT }
+---
+# Traefik
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata: { name: ingress-authentication-service, namespace: default }
+spec:
+  selector: { matchLabels: { app: authentication-service } }
+  portLevelMtls:
+    9999: { mode: PERMISSIVE }
+---
+# Traefik
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata: { name: ingress-daniel-newcount-service, namespace: default }
+spec:
+  selector: { matchLabels: { app: daniel-newcount-service } }
+  portLevelMtls:
+    8080: { mode: PERMISSIVE }
+---
+# Traefik
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata: { name: ingress-react-webapp, namespace: default }
+spec:
+  selector: { matchLabels: { app: react-webapp } }
+  portLevelMtls:
+    3003: { mode: PERMISSIVE }
+---
+# Grafana queries (3100) and the sidecar-less OpenTelemetry Collector's OTLP export (4317)
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata: { name: tempo-observability, namespace: default }
+spec:
+  selector: { matchLabels: { app.kubernetes.io/name: tempo } }
+  portLevelMtls:
+    3100: { mode: PERMISSIVE }
+    4317: { mode: PERMISSIVE }
+---
+# NodePort: clients outside the cluster
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata: { name: postgres-nodeport, namespace: default }
+spec:
+  selector: { matchLabels: { app: postgres } }
+  portLevelMtls:
+    5432: { mode: PERMISSIVE }
+---
+# NodePort: clients outside the cluster
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata: { name: pgvector-nodeport, namespace: default }
+spec:
+  selector: { matchLabels: { app: pgvector } }
+  portLevelMtls:
+    5432: { mode: PERMISSIVE }

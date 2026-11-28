@@ -1,0 +1,31 @@
+metricsGenerator:
+  enabled: true
+  config:
+    storage:
+      path: /var/tempo/wal
+      wal:
+      remote_write_flush_deadline: 1m
+      remote_write:
+       - url: http://prometheus.istio-system.svc.cluster.local:9090/api/v1/write
+storage:
+  trace:
+    backend: s3
+    s3:
+      bucket: tempo
+      endpoint: s3://525674930738.s3-control.eu-west-1.amazonaws.com
+      access_key: <REDACTED>                        
+      secret_key: <REDACTED>                            
+      insecure: true
+
+traces:
+  otlp:
+    http:
+      enabled: true
+    grpc:
+      enabled: true
+
+metaMonitoring:
+  serviceMonitor:
+    enabled: true
+    labels:
+      prometheus: system

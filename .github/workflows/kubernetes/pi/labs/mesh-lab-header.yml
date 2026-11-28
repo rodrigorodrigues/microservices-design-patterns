@@ -1,0 +1,14 @@
+# Exercise 2: header-based routing. x-canary: true always gets v2; everyone else keeps the 90/10 split.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata: { name: whoami, namespace: mesh-lab }
+spec:
+  hosts: [whoami]
+  http:
+    - name: testers
+      match: [{ headers: { x-canary: { exact: "true" } } }]
+      route: [{ destination: { host: whoami, subset: v2 } }]
+    - name: everyone-else
+      route:
+        - { destination: { host: whoami, subset: v1 }, weight: 90 }
+        - { destination: { host: whoami, subset: v2 }, weight: 10 }

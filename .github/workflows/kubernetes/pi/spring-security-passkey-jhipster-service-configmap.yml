@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: spring-security-passkey-jhipster-service
+data:
+  application.yml: |-
+    ---
+    spring:
+      profiles: prod
+
+    mail:
+      host: smtp.gmail.com
+      port: 587
+      username: rodrigofielcapao@gmail.com  #Replace this field with your Gmail username.
+      password: <REDACTED>#Replace this field with your Gmail password/App password.
+      protocol: smtp
+      tls: true
+      properties.mail.smtp:
+        auth: true
+        starttls.enable: true
+        ssl.trust: smtp.gmail.com
+

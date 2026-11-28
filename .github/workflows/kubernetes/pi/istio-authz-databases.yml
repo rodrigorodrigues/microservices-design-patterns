@@ -1,0 +1,54 @@
+# Istio AuthorizationPolicies for the databases in default: only their known clients may connect.
+#
+# Istio identifies a caller by its service account (the mTLS certificate's SPIFFE id,
+# cluster.local/ns/<namespace>/sa/<serviceaccount>). Every workload here used the "default" service account, so all of
+# them looked identical; the clients below get their own service accounts (serviceAccountName in their deployments,
+# ~/k8s-files/deployment-<name>.yml) so policies can tell them apart.
+#
+# A workload with an ALLOW policy rejects anything the policy doesn't match, including plaintext connections (no
+# identity). kubectl port-forward bypasses the sidecar and is not affected. Kubelet probes go to the sidecar's own port
+# (15020) and are not affected either.
+#
+# Not covered yet: postgres / pgvector (their NodePorts serve clients outside the mesh, which have no identity) and
+# MongoDB (MongoDB Atlas, outside the cluster).
+#
+# Rollback: kubectl delete authorizationpolicy -n default redis-clients mysql-clients
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: authentication-service, namespace: default }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: daniel-newcount-service, namespace: default }
+---
+# Spring Session store of authentication-service; daniel-newcount-service also has
+# COM_MICROSERVICE_AUTHENTICATION_REDIS_ENABLED=true.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata: { name: redis-clients, namespace: default }
+spec:
+  selector: { matchLabels: { app: redis } }
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/default/sa/authentication-service
+              - cluster.local/ns/default/sa/daniel-newcount-service
+      to:
+        - operation: { ports: ["6379"] }
+---
+# daniel_inventario database of daniel-newcount-service.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata: { name: mysql-clients, namespace: default }
+spec:
+  selector: { matchLabels: { app: mysql } }
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/default/sa/daniel-newcount-service
+      to:
+        - operation: { ports: ["3306"] }

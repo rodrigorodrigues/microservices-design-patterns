@@ -1,0 +1,177 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: user-service
+  annotations:
+    cloud.google.com/app-protocols: '{"https-port":"HTTPS","http-port":"HTTP"}'
+  labels:
+    app: user-service
+    spring-boot: "true"
+spec:
+  ports:
+    - name: https-port
+      port: 8443
+    - name: http-port
+      port: 8083
+  selector:
+    app: user-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: user-service
+  labels:
+    app: user-service
+spec:
+  selector:
+    matchLabels:
+      app: user-service
+  replicas: 1
+  template:
+    metadata:
+      annotations:
+        proxy.istio.io/config: '{"proxyStatsMatcher":{"inclusionRegexps":[".*rbac.*"]}}'   # keep Envoy RBAC stats (dry-run policies)
+      labels:
+        app: user-service
+        version: v2
+    spec:
+      # Node placement (2026-11-24): keep JVMs off node1 (1.8 GB) and image pulls off node5 (flash).
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: NotIn
+                values:
+                - node1
+      serviceAccountName: user-service   # own mesh identity (Istio AuthorizationPolicies)
+      containers:
+        - name: user-service
+          image: fielcapao/microservices-design-patterns-user-service:latest
+#          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              memory: "400Mi"
+            limits:
+              memory: "800Mi"
+          volumeMounts:
+            - name: spendingbetter-jks
+              mountPath: "/etc/ssl_certs"
+              readOnly: true
+            - name: spendingbetter-pub-key
+              mountPath: "/etc/ssl_certs_pub"
+              readOnly: true
+          env:
+            # Atlas serverless refuses the Mongo health check (hello on db local); the app itself works.
+            - name: MANAGEMENT_HEALTH_MONGODB_ENABLED   # Spring Boot 4 name (Boot 3: ...MONGO_ENABLED)
+              value: "false"
+            - name: LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_CLOUD
+              value: trace            
+            - name: SPRING_CLOUD_BOOTSTRAP_ENABLED
+              value: "true"            
+                #- name: SPRING_CONFIG_IMPORT
+                #value: "kubernetes:"
+            - name: JAVA_OPTS
+              value: -Djava.naming.provider.url=dns://8.8.8.8 --enable-preview -Xss256K -Xms1M -XX:+UseSerialGC -Djava.compiler=none -XX:ReservedCodeCacheSize=2496k -XX:MaxDirectMemorySize=1M -Xms256m -Xmx512m
+            # Swagger behind the Istio gateway (/swagger/...): build links with X-Forwarded-Prefix/-Proto.
+            - name: SERVER_FORWARD_HEADERS_STRATEGY
+              value: framework
+            - name: SERVER_PORT
+              value: "8083"
+            - name: SPRING_PROFILES_ACTIVE
+              value: prod,kafka
+            - name: SPRING_MONGODB_URI
+              value: "<REDACTED>"
+            - name: SPRING_DATA_MONGODB_URI
+              value: "<REDACTED>"
+            - name: SPRING_DATA_MONGODB_DATABASE
+              value: test #docker
+            - name: SPRING_MONGODB_DATABASE
+              value: test #docker
+  
+#            - name: SPRING_DATA_MONGODB_USERNAME
+#              valueFrom:
+#                secretKeyRef:
+#                  name: mongodb-secrets
+#                  key: MONGODB_USER
+#            - name: SPRING_DATA_MONGODB_PASSWORD
+#              valueFrom:
+#                secretKeyRef:
+#                  name: mongodb-secrets
+#                  key: MONGODB_PASSWORD
+#            - name: SPRING_REDIS_HOST
+#              value: redis
+            - name: SPRING_CLOUD_CONSUL_ENABLED
+              value: "false"
+            - name: OPENTRACING_JAEGER_ENABLED
+              value: "false"
+            - name: SPRING_CLOUD_KUBERNETES_CONFIG_NAMESPACE
+              value: "default"
+            - name: SPRING_CLOUD_KUBERNETES_ENABLED
+              value: "true"
+              #- name: SERVER_SSL_KEY_STORE
+              #value: "<REDACTED>"
+              #- name: SERVER_SSL_KEY_STORE_PASSWORD
+              #value: "<REDACTED>"
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: secrets
+              #    key: KEYSTORE_PASSWORD
+              #- name: SERVER_SSL_KEY_PASSWORD
+              #value: "<REDACTED>"
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: secrets
+              #    key: KEYSTORE_PASSWORD
+              #- name: SERVER_SSL_KEY_ALIAS
+              #value: "<REDACTED>"
+            - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
+              value: kafka:9092
+            - name: SPRING_KAFKA_CONSUMER_AUTO_OFFSET_RESET
+              value: latest              
+            - name: com.microservice.authentication.jwt.publicKeyStore #COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_STORE
+              value: "<REDACTED>"
+            - name: COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_STORE_PASSWORD
+              value: "<REDACTED>"
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: secrets
+              #    key: KEYSTORE_PASSWORD
+            - name: COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_ALIAS
+              value: spendingbetter              
+              #- name: COM_MICROSERVICE_AUTHENTICATION_JWT_ENABLED_PUBLIC_KEY
+              #value: "<REDACTED>"
+              #- name: COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_STORE
+              #value: "<REDACTED>"
+            - name: OPENTRACING_JAEGER_ENABLE_B3_PROPAGATION
+              value: "true"
+          ports:
+            - containerPort: 8083
+          startupProbe:
+            httpGet:
+              scheme: HTTP
+              path: /actuator/health/readiness
+              port: 8083
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /actuator/health/liveness
+              port: 8083
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /actuator/health/readiness
+              port: 8083
+            periodSeconds: 5
+      volumes:
+        - name: spendingbetter-jks
+          secret:
+            secretName: spendingbetter-jks
+        - name: spendingbetter-pub-key
+          secret:
+            secretName: spendingbetter-pub-key

@@ -1,0 +1,29 @@
+# Persistent storage for the live Grafana instance (Helm-installed in
+# istio-system, chart grafana-6.57.4 - NOT the same deployment described in
+# the stale deployment-grafana.yml in this same folder, which is leftover
+# from an old default-namespace setup that's no longer what's running).
+#
+# Without this, Grafana's `storage` volume is an EmptyDir: every pod
+# restart/reschedule wipes its embedded SQLite DB and forces a full
+# migration replay at startup, which is what caused repeated restarts
+# during a node hiccup on 2026-09-13 (see deployment-grafana_old.yml history
+# for context on that incident).
+#
+# local-path (this cluster's default StorageClass) is node-local, so once
+# bound, this pod is effectively pinned to whichever node first claims it -
+# acceptable here since Grafana runs as a single replica and SQLite doesn't
+# handle NFS's file-locking model reliably (the other available
+# StorageClass, nfs-client, would trade node-pinning for a different class
+# of "database is locked" risk).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: grafana-storage
+  namespace: istio-system
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 2Gi

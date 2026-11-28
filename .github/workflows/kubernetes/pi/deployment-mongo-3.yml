@@ -1,0 +1,70 @@
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: local-storage
+provisioner: kubernetes.io/no-provisioner
+volumeBindingMode: WaitForFirstConsumer
+---
+
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dev-volume-pv-claim
+spec:
+  # storageClassName: manual
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: dev-volume
+  labels:
+    clustername: local
+spec:
+  capacity:
+    storage: 10Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Delete
+  # storageClassName: local-storage
+  local:
+    path: /var/nfs/general/data/shared-volume
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+          - key: clustername
+            operator: In
+            values:
+              - local
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: docs
+spec:
+  volumes:
+    - name: dev-volume-storage
+      persistentVolumeClaim:
+        claimName: dev-volume-pv-claim
+  containers:
+    - image: our/docs:local
+      name: docs
+      resources: {}
+      volumeMounts:
+        - mountPath: "/app/code"
+          name: dev-volume-storage
+      ports:
+        - containerPort: 8080
+  dnsPolicy: ClusterFirst
+  restartPolicy: Always
+  nodeSelector:
+          #clustername: local
+    disktype: ssd
+status: {}

@@ -1,0 +1,384 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: prometheus-jmx-exporter-storage
+  namespace: default
+  labels:
+    vol: prometheus-jmx-exporter-storage
+spec:
+  accessModes:
+    - ReadWriteOnce  #ReadWriteMany
+# volumeMode: Filesystem
+  resources:
+    requests:
+      storage: 2Gi
+#---
+#apiVersion: v1
+#kind: Service
+#metadata:
+#  name: zoo1
+#  labels:
+#    app: zookeeper-1
+#  namespace: default
+#spec:
+#  ports:
+#    - name: client
+#      port: 2181
+#      protocol: TCP
+#    - name: follower
+#      port: 2888
+#      protocol: TCP
+#    - name: leader
+#      port: 3888
+#      protocol: TCP
+#  selector:
+#    app: zookeeper-1
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka-service
+  labels:
+    name: kafka
+  namespace: default
+spec:
+  ports:
+    - port: 9092
+      name: kafka-port
+      protocol: TCP
+    - port: 9093
+      name: kafka-broker
+      protocol: TCP        
+  selector:
+    app: kafka
+    id: "0"
+
+---
+apiVersion: v1
+data:
+  SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+  SCHEMA_REGISTRY_KAFKA_BROKERS: PLAINTEXT://kafka-service.default.svc.cluster.local:9092
+    #SCHEMA_REGISTRY_HOST_NAME: schema-registry
+
+kind: ConfigMap
+metadata:
+  name: schema-registry-config
+  namespace: default
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: schema-registry
+  name: schema-registry
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: schema-registry
+  template:
+    metadata:
+      labels:
+        app: schema-registry
+    spec:
+      securityContext:
+        fsGroup: 1001
+        runAsUser: 1001
+      containers:
+        - image: bitnami/schema-registry
+          name: schema-registry
+          envFrom:
+            - configMapRef:
+                name: schema-registry-config
+          ports:
+            - containerPort: 8081
+          resources:
+            requests:
+              cpu: "1"
+              memory: "256Mi"
+            limits:
+              cpu: "1"
+              memory: "512Mi"
+#          readinessProbe:
+#            tcpSocket:
+#              port: 8081
+#            initialDelaySeconds: 5
+#            periodSeconds: 10
+#          livenessProbe:
+#            tcpSocket:
+#              port: 8081
+#            initialDelaySeconds: 15
+#            periodSeconds: 20
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app: schema-registry
+  name: schema-registry
+  namespace: default
+spec:
+  ports:
+    - port: 8081
+      protocol: TCP
+      targetPort: 8081
+  selector:
+    app: schema-registry
+
+
+
+#---
+#apiVersion: v1
+#kind: Service
+#metadata:
+#  name: kafka-exporter
+#  namespace: default
+#  labels:
+#    app: kafka-exporter
+#spec:
+#  selector:
+#    app: kafka-exporter
+#  ports:
+#  - name: kafka-exporter
+#    port: 9308
+#    protocol: TCP
+#  type: ClusterIP
+#---
+#kind: Deployment
+#apiVersion: apps/v1
+#metadata:
+#  name: zookeeper-deployment-1
+#  namespace: default
+#spec:
+#  selector:
+#    matchLabels:
+#      app: zookeeper-1
+#  template:
+#    metadata:
+#      labels:
+#        app: zookeeper-1
+#    spec:
+#      containers:
+#        - name: zoo1
+#          image: arm64v8/zookeeper #digitalwonderland/zookeeper
+#          resources:
+#            requests:
+#              memory: "256Mi"
+#            limits:
+#              memory: "512Mi"
+#          ports:
+#            - containerPort: 2181
+#          env:
+#            - name: ZOO_MY_ID #ZOOKEEPER_ID
+#              value: "1"
+#            - name: ZOO_SERVERS #ZOOKEEPER_SERVER_1
+#              value: server.1=zoo1:2888:3888;2181
+---
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: kafka
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: kafka
+  template:
+    metadata:
+      labels:
+        app: kafka
+        id: "0"
+    spec:
+      containers:
+        - name: kafka
+          image: docker.io/bitnami/kafka:latest #apache/kafka #ligato/kafka-arm64 #wurstmeister/kafka
+          resources:
+            requests:
+              memory: "256Mi"
+            limits:
+              memory: "512Mi"
+          volumeMounts:
+            - name: prometheus-jmx-exporter-storage
+              mountPath: /etc/prometheus_jmx_exporter_data/
+            - name: prometheus-jmx-exporter-configmap
+              mountPath: "/etc/prometheus-jmx"
+              readOnly: true
+            - name: server-jaas-conf
+              mountPath: "/tmp/kafka"
+              readOnly: true
+#            - name: spendingbetter-pub-key-new
+#              mountPath: "/etc/ssl_certs_pub"
+#              readOnly: true
+#            - name: spendingbetter-jks
+#              mountPath: "/bitnami/kafka/config/certs/kafka.truststore.jks"
+#              subPath: "www.spendingbetter.com.jks"
+#              readOnly: true   
+#            - name: spendingbetter-jks
+#              mountPath: "/bitnami/kafka/config/certs/kafka.keystore.jks"
+#              subPath: "www.spendingbetter.com.jks"
+#              readOnly: true
+          ports:
+            - name: kafka-port
+              containerPort: 9092
+              protocol: TCP
+            - name: kafka-broker
+              containerPort: 9093
+              protocol: TCP              
+          env:
+            - name: KAFKA_ADVERTISED_PORT
+              value: "9092"
+            - name: ALLOW_PLAINTEXT_LISTENER
+              value: "yes"
+            - name: KAFKA_ADVERTISED_HOST_NAME
+              value: kafka-service
+            - name: KAFKA_KRAFT_CLUSTER_ID
+              value: abcdefghijklmnopqrstuv
+            - name: KAFKA_CFG_NODE_ID #KAFKA_NODE_ID
+              value: "0"
+            - name: KAFKA_CREATE_TOPICS
+              value: sample.topic:1:1
+            - name: KAFKA_CFG_LISTENERS #KAFKA_LISTENERS
+              value: "PLAINTEXT://:9092,CONTROLLER://:9093" #SASL_SSL://:9092,CONTROLLER://:9093
+            - name: KAFKA_CFG_PROCESS_ROLES #KAFKA_PROCESS_ROLES
+              value: "controller,broker"                
+            - name: KAFKA_CFG_CONTROLLER_LISTENER_NAMES #KAFKA_CONTROLLER_LISTENER_NAMES
+              value: "CONTROLLER"
+            - name: KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP #KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
+              value: "<REDACTED>"
+            - name: KAFKA_CFG_ADVERTISED_LISTENERS #KAFKA_ADVERTISED_LISTENERS
+              value: "PLAINTEXT://kafka-service.default.svc.cluster.local:9092" #"SASL_SSL://:9092"
+            - name: KAFKA_CFG_CONTROLLER_QUORUM_VOTERS #KAFKA_CONTROLLER_QUORUM_VOTERS
+              value: "0@kafka-service.default.svc.cluster.local:9093"
+            - name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
+              value: "1"                
+            - name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR
+              value: "1"                
+            - name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR
+              value: "1"                
+            - name: KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS
+              value: "0"                
+            - name: KAFKA_NUM_PARTITIONS
+              value: "3"
+            #- name: ZOOKEEPER_SASL_ENABLED
+             #value: "false"
+            #- name: KAFKA_OPTS
+              #value: "-Djava.security.auth.login.config=/tmp/kafka/kafka_server_jaas.conf"
+            - name: KAFKA_CFG_INTER_BROKER_LISTENER_NAME #KAFKA_INTER_BROKER_LISTENER_NAME
+              value: "PLAINTEXT" #"SASL_SSL"
+            #- name: KAFKA_CLIENT_LISTENER_NAME
+            #value: "SASL_SSL"               
+            - name: KAFKA_CFG_SASL_MECHANISM_CONTROLLER_PROTOCOL
+              value: "PLAIN"
+            - name: KAFKA_CFG_SASL_MECHANISM_INTER_BROKER_PROTOCOL
+              value: "PLAIN"
+                #- name: KAFKA_CONTROLLER_USER
+              value: "admin"
+            - name: KAFKA_CONTROLLER_PASSWORD
+              value: "<REDACTED>"
+            - name: KAFKA_INTER_BROKER_USER
+              value: "adminBroker"
+            - name: KAFKA_INTER_BROKER_PASSWORD
+              value: "<REDACTED>"
+            - name: KAFKA_CLIENT_USERS
+              value: "adminClient"
+            - name: KAFKA_CLIENT_PASSWORDS
+              value: "<REDACTED>"
+           #- name: KAFKA_TLS_TYPE
+            #value: "JKS"
+            #- name: KAFKA_CERTIFICATE_PASSWORD
+            #  value: "<REDACTED>"
+            #- name: KAFKA_SASL_ENABLED_MECHANISMS
+             #value: "PLAIN"
+            #- name: KAFKA_SASL_MECHANISM_INTER_BROKER_PROTOCOL
+             #value: "PLAIN"
+            - name: KAFKA_LOG4J_ROOT_LOGLEVEL
+              value: "DEBUG"
+            #- name: KAFKA_TLS_TRUSTSTORE_FILE
+            #value: "/etc/ssl_certs/www.spendingbetter.com.jks"                
+            - name: KAFKA_LOG4J_LOGGERS
+              value: "kafka.controller=TRACE,kafka.request.logger=TRACE"
+            #- name: KAFKA_OPTS
+            #value: -javaagent:/tmp/jmx_prometheus_javaagent-0.2.0.jar=1234:/etc/prometheus-jmx/kafka-config.yaml
+#      initContainers:
+#        - name: prometheus-jmx-exporter
+#          image: koarch/jmx-exporter
+      volumes:
+        - name: server-jaas-conf
+          secret:
+            secretName: server-jaas-conf
+        - name: prometheus-jmx-exporter-storage
+          persistentVolumeClaim:
+            claimName: prometheus-jmx-exporter-storage
+        - name: prometheus-jmx-exporter-configmap
+          configMap:
+            name: kafka-config
+            items:
+              - key: kafka-config.yaml
+                path: kafka-config.yaml
+        - name: spendingbetter-pub-key-new
+          secret:
+            secretName: spendingbetter-pub-key-new
+        - name: spendingbetter-jks
+          secret:
+            secretName: spendingbetter-jks              
+---
+#apiVersion: apps/v1
+#kind: Deployment
+#metadata:
+#  name: kafka-exporter
+#  namespace: default
+#  labels:
+#    app: kafka-exporter
+#spec:
+#  replicas: 1
+#  selector:
+#    matchLabels:
+#      app: kafka-exporter
+#  template:
+#    metadata:
+#      labels:
+#        app: kafka-exporter
+#    spec:
+#      containers:
+#      - name: kafka-exporter
+#        image: danielqsj/kafka-exporter:latest
+#        resources:
+#          requests:
+#            memory: "128Mi"
+#          limits:
+#            memory: "256Mi"
+        #imagePullPolicy: IfNotPresent
+#        args: ["--kafka.server=kafka-service:9092", "--zookeeper.server=zoo1:2181", "--verbosity=2", "--kafka.version=2.1.0",  "--sasl.username=admin", "--sasl.password=<REDACTED>"]
+#        volumeMounts:
+#        - name: tz-config
+#          mountPath: /etc/localtime
+#          readOnly: true
+#      nodeSelector:
+#        monitor: "true"
+#      volumes:
+#        - name: tz-config
+#          hostPath:
+#            path: /usr/share/zoneinfo/Asia/Shanghai
+#---
+#kind: Deployment
+#apiVersion: apps/v1
+#metadata:
+#  name: kafka-cat
+#  namespace: kafka
+#spec:
+#  selector:
+#    matchLabels:
+#      app: kafka-cat
+#  template:
+#    metadata:
+#      labels:
+#        app: kafka-cat
+#    spec:
+#      containers:
+#        - name: kafka-cat
+#          image: confluentinc/cp-kafkacat
+#          command: ["/bin/sh"]
+#          args: ["-c", "trap : TERM INT; sleep infinity & wait"]

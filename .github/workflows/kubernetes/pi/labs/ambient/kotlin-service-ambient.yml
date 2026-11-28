@@ -1,0 +1,199 @@
+# kotlin-service in ambient mode (namespace ambient-lab): same image and env as the default/kotlin-service pod, no
+# sidecar; ztunnel on node1 handles its mTLS. Public test route: /api/tasks with header X-Ambient: true (Traefik ->
+# PingAccess -> this pod); every other /api/tasks request still goes to default/kotlin-service (sidecar, v4).
+# Needs the keystore Secrets copied from default (spendingbetter-jks, spendingbetter-pub-key).
+# Contains the service env (credentials): keep this file 600.
+# Remove: kubectl delete -f ~/k8s-files/ambient/kotlin-service-ambient.yml
+#         kubectl -n ambient-lab delete secret spendingbetter-jks spendingbetter-pub-key
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kotlin-service
+  namespace: ambient-lab
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ambient-lab-kotlin-service-namespace-reader
+  namespace: default
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: namespace-reader
+subjects:
+- kind: ServiceAccount
+  name: kotlin-service
+  namespace: ambient-lab
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kotlin-service
+  namespace: ambient-lab
+  labels: &id001
+    app: kotlin-service
+    version: ambient
+spec:
+  replicas: 1
+  selector:
+    matchLabels: *id001
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      containers:
+      - env:
+        - name: LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_CLOUD
+          value: trace
+        - name: SPRING_CLOUD_BOOTSTRAP_ENABLED
+          value: 'true'
+        - name: JAVA_OPTS
+          value: --enable-preview -Xss256K -Xms1M -XX:+UseSerialGC -Djava.compiler=none
+            -XX:ReservedCodeCacheSize=2496k -XX:MaxDirectMemorySize=1M -Xms128m -Xmx320m
+        - name: OTEL_JAVA_GLOBAL_AUTOCONFIGURE_ENABLED
+          value: 'true'
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://opentelemetry-collector.default.svc.cluster.local:4318
+        - name: OTEL_JAVAAGENT_DEBUG
+          value: 'true'
+        - name: OTEL_JAVAAGENT_ENABLED
+          value: 'true'
+        - name: OTEL_PROPAGATORS
+          value: tracecontext,b3
+        - name: OTEL_PROPAGATORS_ENABLED
+          value: 'true'
+        - name: SPRING_PROFILES_ACTIVE
+          value: prod
+        - name: SPRING_MONGODB_URI
+          value: "<REDACTED>"
+        - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
+          value: kafka:9092
+        - name: SPRING_KAFKA_CONSUMER_AUTO_OFFSET_RESET
+          value: latest
+        - name: SERVER_PORT
+          value: '9092'
+        - name: SPRING_MONGODB_DATABASE
+          value: test
+        - name: SPRING_CLOUD_CONSUL_ENABLED
+          value: 'false'
+        - name: OPENTRACING_JAEGER_UDP_SENDER_HOST
+          value: jaeger
+        - name: SPRING_CLOUD_KUBERNETES_CONFIG_NAMESPACE
+          value: default
+        - name: com.microservice.authentication.jwt.publicKeyStore
+          value: "<REDACTED>"
+        - name: COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_STORE_PASSWORD
+          value: "<REDACTED>"
+        - name: COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_ALIAS
+          value: spendingbetter
+        - name: LOGGING_LEVEL_COM_MICROSERVICE_KOTLIN
+          value: trace
+        - name: LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY
+          value: "<REDACTED>"
+        image: fielcapao/microservices-design-patterns-kotlin-service:latest
+        imagePullPolicy: Always
+        livenessProbe:
+          httpGet:
+            path: /actuator/health/liveness
+            port: 9092
+            scheme: HTTP
+          periodSeconds: 10
+          failureThreshold: 3
+          timeoutSeconds: 3
+        name: kotlin-service
+        ports:
+        - containerPort: 9092
+          protocol: TCP
+        readinessProbe:
+          httpGet:
+            path: /actuator/health/readiness
+            port: 9092
+            scheme: HTTP
+          periodSeconds: 5
+          failureThreshold: 3
+          timeoutSeconds: 3
+        resources:
+          requests:
+            memory: 512Mi
+          limits:
+            memory: 512Mi
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /etc/ssl_certs
+          name: spendingbetter-jks
+          readOnly: true
+        - mountPath: /etc/ssl_certs_pub
+          name: spendingbetter-pub-key
+          readOnly: true
+        startupProbe:
+          httpGet:
+            path: /actuator/health/readiness
+            port: 9092
+            scheme: HTTP
+          periodSeconds: 10
+          failureThreshold: 24
+          timeoutSeconds: 3
+      dnsPolicy: ClusterFirst
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - name: spendingbetter-jks
+        secret:
+          defaultMode: 420
+          secretName: spendingbetter-jks
+      - name: spendingbetter-pub-key
+        secret:
+          defaultMode: 420
+          secretName: spendingbetter-pub-key
+      nodeSelector:
+        kubernetes.io/hostname: node1   # node1 disk (15 GB) too small for this image; see notes
+      serviceAccountName: kotlin-service
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kotlin-service
+  namespace: ambient-lab
+  labels:
+    app: kotlin-service
+spec:
+  selector:
+    app: kotlin-service
+    version: ambient
+  ports:
+  - name: http-port
+    port: 9092
+    targetPort: 9092
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: kotlin-service-ambient
+  namespace: default
+  annotations:
+    kubernetes.io/ingress.class: traefik
+spec:
+  entryPoints:
+  - websecure
+  tls:
+    secretName: ingress-tls-cert
+  routes:
+  - kind: Rule
+    match: Host(`spendingbetter.com`) && PathPrefix(`/api/tasks`) && Headers(`X-Ambient`,
+      `true`)
+    priority: 1200
+    middlewares:
+    - name: pingaccess-auth
+    services:
+    - kind: Service
+      name: kotlin-service
+      namespace: ambient-lab
+      port: 9092

@@ -1,0 +1,66 @@
+# Ambient-mode lab: same whoami v1/v2 + client as mesh-lab, but without sidecars. The namespace label puts every pod
+# in the ambient mesh: istio-cni redirects its traffic to ztunnel on the node (mTLS over HBONE, L4 policy), and a
+# waypoint proxy (added later) handles L7. ztunnel and istio-cni only run on node1, so the lab is pinned there.
+# Remove: kubectl delete namespace ambient-lab
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ambient-lab
+  labels: { istio.io/dataplane-mode: ambient }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: client, namespace: ambient-lab }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: whoami, namespace: ambient-lab, labels: { app: whoami } }
+spec:
+  selector: { app: whoami }
+  ports: [{ name: http, port: 80, targetPort: 80 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: whoami-v1, namespace: ambient-lab }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: whoami, version: v1 } }
+  template:
+    metadata: { labels: { app: whoami, version: v1 } }
+    spec:
+      nodeSelector: { kubernetes.io/hostname: node1 }
+      containers:
+        - name: whoami
+          image: traefik/whoami:v1.10
+          args: ["--name", "v1"]
+          ports: [{ containerPort: 80 }]
+          resources: { requests: { cpu: 5m, memory: 8Mi }, limits: { memory: 32Mi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: whoami-v2, namespace: ambient-lab }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: whoami, version: v2 } }
+  template:
+    metadata: { labels: { app: whoami, version: v2 } }
+    spec:
+      nodeSelector: { kubernetes.io/hostname: node1 }
+      containers:
+        - name: whoami
+          image: traefik/whoami:v1.10
+          args: ["--name", "v2"]
+          ports: [{ containerPort: 80 }]
+          resources: { requests: { cpu: 5m, memory: 8Mi }, limits: { memory: 32Mi } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: client, namespace: ambient-lab, labels: { app: client } }
+spec:
+  serviceAccountName: client
+  nodeSelector: { kubernetes.io/hostname: node1 }
+  containers:
+    - name: client
+      image: curlimages/curl:8.11.1
+      command: ["sleep", "86400"]
+      resources: { requests: { cpu: 5m, memory: 8Mi }, limits: { memory: 64Mi } }

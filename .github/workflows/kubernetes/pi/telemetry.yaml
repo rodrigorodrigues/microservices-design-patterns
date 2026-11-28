@@ -1,0 +1,13 @@
+apiVersion: telemetry.istio.io/v1alpha1
+kind: Telemetry
+metadata:
+  name: mesh-log
+  namespace: istio-system
+spec:
+  accessLogging:
+  - providers:
+    - name: opentelemetry
+      #- name: envoy
+      #- name: logging
+      #- name: otel
+

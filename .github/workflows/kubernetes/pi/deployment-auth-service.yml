@@ -1,0 +1,62 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth-service
+  labels:
+    app: auth-service
+spec:
+  selector:
+    matchLabels:
+      app: auth-service
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: auth-service
+        version: v1
+    spec:
+      containers:
+        - name: auth-service
+          image: 192.168.1.10:5000/auth-service-python
+          resources:
+            requests:
+              memory: "128Mi"
+            limits:
+              memory: "256Mi"
+          volumeMounts:
+            - name: avro-schema
+              mountPath: "/tmp/payment-schema.avsc"
+              subPath: "payment-schema.avsc"
+              readOnly: true                
+            - name: avro-schema
+              mountPath: "/tmp/update-payment-schema.avsc"
+              subPath: "update-payment-schema.avsc"
+              readOnly: true                
+          env:
+            #- name: PAYMENT_SCHEMA_AVRO_FILE
+            #  value: /tmp/payment/payment-schema.avsc            
+            #- name: UPDATE_PAYMENT_SCHEMA_AVRO_FILE
+            #  value: /tmp/update-payment/update-payment-schema.avsc                
+            - name: BOOSTRAP_SERVERS
+              value: kafka:9092
+            - name: SCHEMA_REGISTRY_URL
+              value: http://schema-registry:8081                
+            - name: SET_LOG_FILE
+              value: "False"
+            - name: LOG_LEVEL
+              value: INFO
+            - name: DEBUG
+              value: "False"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://opentelemetry-collector.istio-system.svc.cluster.local:4318
+            - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+              value: http://opentelemetry-collector.istio-system.svc.cluster.local:4318/v1/traces
+            - name: OTEL_EXPORTER_OTLP_METRICS_ENDPOINT
+              value: http://opentelemetry-collector.istio-system.svc.cluster.local:4318/v1/metrics
+            - name: OTEL_EXPORTER_OTLP_LOGS_ENDPOINT
+              value: http://opentelemetry-collector.istio-system.svc.cluster.local:4318/v1/logs                
+      volumes:
+        - name: "avro-schema"
+          configMap:
+            name: "avro-schema"               

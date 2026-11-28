@@ -1,0 +1,86 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: legacy-service
+  annotations:
+    cloud.google.com/app-protocols: '{"https-port":"HTTPS","http-port":"HTTP"}'
+  labels:
+    app: person-service
+    spring-boot: "true"
+spec:
+  ports:
+    - name: https-port
+      port: 8443
+    - name: http-port
+      port: 8080
+  selector:
+    app: legacy-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: legacy-service
+spec:
+  selector:
+    matchLabels:
+      app: legacy-service
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: legacy-service
+        version: v3
+    spec:
+      containers:
+        - name: legacy-service
+          image: fielcapao/springboot-legacy-cms:arm64
+          resources:
+            requests:
+              memory: "256Mi"
+            limits:
+              memory: "1024Mi"
+          env:
+            - name: LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_CLOUD
+              value: trace
+            - name: SPRING_CLOUD_BOOTSTRAP_ENABLED
+              value: "true"
+                #- name: SPRING_CONFIG_IMPORT
+                #value: "kubernetes:"
+            - name: CATALINA_OPTS
+              value: -Xms256m -Xmx1024m -Dfile.encoding=UTF-8 -XX:+UseG1GC -verbose:gc -XX:+PrintGCDetails -Xloggc:/var/log/gc.log -Djava.security.egd=file:/dev/./urandom
+              #value: -Xss256K -XX:+UseSerialGC -Djava.compiler=none -XX:ReservedCodeCacheSize=2496k -XX:MaxDirectMemorySize=256M -Xms512m -Xmx1024m
+            - name: SERVER_PORT
+              value: "8080"
+            - name: SPRING_PROFILES_ACTIVE
+              value: prod
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:sqlserver://sqledge-deployment:1433;database=master;trustServerCertificate=true
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: "<REDACTED>"
+            - name: SPRING_CLOUD_CONSUL_ENABLED
+              value: "false"
+            - name: SPRING_CLOUD_KUBERNETES_CONFIG_NAMESPACE
+              value: "default"
+            - name: SPRING_CLOUD_KUBERNETES_CONFIG_NAME
+              value: "legacy-service"
+            - name: LOGGING_LEVEL_COM_PROJECT_SPRINGBOOT2REACT
+              value: trace
+            - name: MANAGEMENT_HEALTH_MAIL_ENABLED
+              value: "false"                
+          ports:
+            - containerPort: 8080
+          livenessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /xpto/actuator/health/liveness
+              port: 8080
+            initialDelaySeconds: 1000
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /xpto/actuator/health/readiness
+              port: 8080
+            initialDelaySeconds: 1000
+            periodSeconds: 5            
+
