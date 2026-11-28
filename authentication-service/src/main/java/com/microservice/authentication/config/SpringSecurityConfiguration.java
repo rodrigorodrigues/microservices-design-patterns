@@ -77,6 +77,7 @@ import org.springframework.security.web.authentication.AuthenticationFailureHand
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
+import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
 import org.springframework.security.web.authentication.logout.LogoutSuccessHandler;
 import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
@@ -111,6 +112,11 @@ public class SpringSecurityConfiguration {
     private final JavaMailSender javaMailSender;
 
     private final GenerateToken generateToken;
+
+    // Where the browser lands after a successful form/Google login when no page was saved before it
+    // (/react-webapp in production; the React app then reads the session through /api/authenticatedUser).
+    @Value("${com.microservice.authentication.default-success-url:/}")
+    private String defaultSuccessUrl;
 
     private OAuth2TokenGenerator<?> oauth2TokenGenerator;
 
@@ -210,6 +216,9 @@ public class SpringSecurityConfiguration {
                 .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy()))
             .csrf(c -> c.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
+            // A 401 from an API call (e.g. the React app checking /api/authenticatedUser) must not become the page
+            // the browser is sent to after the next Google/form login.
+            .requestCache(c -> c.requestCache(new NullRequestCache()))
             .exceptionHandling(e -> e.authenticationEntryPoint(this::handleErrorResponse))
             .oauth2ResourceServer(o -> o.accessDeniedHandler(this::handleErrorResponse)
                 .authenticationEntryPoint(this::handleErrorResponse)
@@ -458,8 +467,10 @@ public class SpringSecurityConfiguration {
                     log.info("Redirecting to Android OAuth2 callback (isOAuth2: {}, userAgent: {})", isOAuth2, userAgent);
                     response.sendRedirect("/api/android/oauth2/callback");
                 } else {
-                    log.info("Using default success handler");
-                    new SavedRequestAwareAuthenticationSuccessHandler().onAuthenticationSuccess(request, response, authentication);
+                    log.info("Using default success handler (default target: {})", defaultSuccessUrl);
+                    SavedRequestAwareAuthenticationSuccessHandler handler = new SavedRequestAwareAuthenticationSuccessHandler();
+                    handler.setDefaultTargetUrl(defaultSuccessUrl);
+                    handler.onAuthenticationSuccess(request, response, authentication);
                 }
             }
         };
