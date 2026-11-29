@@ -120,6 +120,12 @@ async fn validate_token(token: &str, jwks_validation: bool,
     // Set reasonable validation parameters
     validation.validate_exp = true;
     validation.validate_nbf = true;
+    // Tokens carry "aud" (the auth server sets it to its issuer); jsonwebtoken rejects any "aud" unless the
+    // expected audience is set. JWT_AUDIENCE e.g. https://spendingbetter.com; unset = audience not checked.
+    match env::var("JWT_AUDIENCE") {
+        Ok(aud) if !aud.is_empty() => validation.set_audience(&[aud]),
+        _ => validation.validate_aud = false,
+    }
     if jwks_validation {
         // Step 2: Fetch JWKS from the provider
         let jwks = match Jwks::from_jwks_url(jwks_url).await {
@@ -164,4 +170,31 @@ pub fn check_permissions(claims: &Claims, required_roles: &[&str]) -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jsonwebtoken::{encode, EncodingKey, Header};
+
+    // One test: JWT_AUDIENCE is process-wide, so the cases must not run in parallel.
+    #[actix_rt::test]
+    async fn audience_is_checked_only_when_configured() {
+        let secret = "test-secret".to_string();
+        let exp = (chrono::Utc::now().timestamp() + 600) as usize;
+        let token = encode(&Header::new(Algorithm::HS256),
+                           &serde_json::json!({"sub": "admin@gmail.com", "exp": exp, "aud": "https://spendingbetter.com"}),
+                           &EncodingKey::from_secret(secret.as_bytes())).unwrap();
+        let validate = || validate_token(&token, false, String::new(), secret.clone(), Algorithm::HS256);
+
+        env::remove_var("JWT_AUDIENCE");
+        assert!(validate().await.is_ok(), "aud not checked when JWT_AUDIENCE is unset");
+
+        env::set_var("JWT_AUDIENCE", "https://spendingbetter.com");
+        assert!(validate().await.is_ok(), "matching aud accepted");
+
+        env::set_var("JWT_AUDIENCE", "https://other.example");
+        assert!(validate().await.unwrap_err().contains("InvalidAudience"), "wrong aud rejected");
+        env::remove_var("JWT_AUDIENCE");
+    }
 }
