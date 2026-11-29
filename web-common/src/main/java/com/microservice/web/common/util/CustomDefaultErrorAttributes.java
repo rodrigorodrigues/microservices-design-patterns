@@ -15,6 +15,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.server.ResponseStatusException;
@@ -53,6 +54,9 @@ public class CustomDefaultErrorAttributes extends DefaultErrorAttributes {
             httpStatus = HttpStatus.BAD_REQUEST;
         } else if (ex instanceof AccessDeniedException) {
             httpStatus = HttpStatus.FORBIDDEN;
+        } else if (ex instanceof ErrorResponse e) {
+            // Spring MVC exceptions carrying their own status, e.g. NoResourceFoundException (404), 405, 415
+            httpStatus = e.getStatusCode();
         }
         return httpStatus;
     }

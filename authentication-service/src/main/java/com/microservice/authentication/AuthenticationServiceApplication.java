@@ -55,6 +55,7 @@ import org.springframework.context.ApplicationContextAware;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ImportRuntimeHints;
 import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -200,6 +201,19 @@ public class AuthenticationServiceApplication implements ApplicationContextAware
         JWKSet jwkSet = new JWKSet(octetKey);
 
         return (jwkSelector, context) -> jwkSelector.select(jwkSet);
+    }
+
+    // Prod (RS256): the authorization server (/oauth2/jwks, /oauth2/token) signs with the same key and kid as
+    // /.well-known/jwks.json, instead of a random key Spring Authorization Server would generate on every start.
+    @Profile("prod")
+    @Bean
+    @ConditionalOnMissingBean
+    public JWKSource<SecurityContext> rsaJwkSource(KeyPair keyPair, AuthenticationProperties properties) {
+        JWK jwk = new RSAKey.Builder((RSAPublicKey) keyPair.getPublic())
+            .privateKey(keyPair.getPrivate())
+            .keyID(properties.getKid())
+            .build();
+        return new ImmutableJWKSet<>(new JWKSet(jwk));
     }
 
     @Bean
