@@ -175,7 +175,7 @@ public class AuthenticationServiceApplication implements ApplicationContextAware
         } else {
             KeyPair keyPair = applicationContext.getBean(KeyPair.class);
 
-            // Same kid as /.well-known/jwks.json (JwksController); NimbusJwtEncoder copies it into the token header.
+            // Same key and kid as /oauth2/jwks (rsaJwkSource); NimbusJwtEncoder copies the kid into the token header.
             // Without it tokens carry no kid, and clients that look keys up by kid (e.g. Grafana's JWT login) find none.
             JWK jwk = new RSAKey.Builder((RSAPublicKey) keyPair.getPublic())
                 .privateKey(keyPair.getPrivate())
@@ -203,8 +203,8 @@ public class AuthenticationServiceApplication implements ApplicationContextAware
         return (jwkSelector, context) -> jwkSelector.select(jwkSet);
     }
 
-    // Prod (RS256): the authorization server (/oauth2/jwks, /oauth2/token) signs with the same key and kid as
-    // /.well-known/jwks.json, instead of a random key Spring Authorization Server would generate on every start.
+    // Prod (RS256): the authorization server publishes this key at /oauth2/jwks and signs /oauth2/token tokens with it,
+    // the same key and kid as the login tokens, instead of a random key Spring Authorization Server would generate on every start.
     @Profile("prod")
     @Bean
     @ConditionalOnMissingBean

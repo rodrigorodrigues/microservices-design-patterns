@@ -29,7 +29,7 @@ data:
         oauth2:
           resourceserver:
             jwt:
-              jwk-set-uri: ${JWKS_URL:http://authentication-service:9999/.well-known/jwks.json}
+              jwk-set-uri: ${JWKS_URL:http://authentication-service:9999/oauth2/jwks}
 
     com:
       microservice:

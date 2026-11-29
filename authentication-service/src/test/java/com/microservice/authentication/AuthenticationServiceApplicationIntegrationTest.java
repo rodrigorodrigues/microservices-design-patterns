@@ -117,10 +117,10 @@ public class AuthenticationServiceApplicationIntegrationTest {
     @BeforeEach
     void setup() {
         RSAPublicKey publicKey = (RSAPublicKey) keyPair.getPublic();
-        // Like JwksController: published with the kid that tokens carry.
+        // Like /oauth2/jwks: published with the kid that tokens carry.
         RSAKey key = new RSAKey.Builder(publicKey).keyID("test").build();
 
-        stubFor(WireMock.get(urlEqualTo("/.well-known/jwks.json"))
+        stubFor(WireMock.get(urlEqualTo("/oauth2/jwks"))
             .willReturn(aResponse()
                 .withStatus(200)
                 .withHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)

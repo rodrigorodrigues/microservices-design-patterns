@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class RsaJwkSourceTest {
     @Test
-    void authorizationServerUsesTheSameKeyAndKidAsJwksJson() throws Exception {
+    void authorizationServerPublishesTheLoginSigningKey() throws Exception {
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);
         KeyPair keyPair = generator.generateKeyPair();

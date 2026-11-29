@@ -206,7 +206,7 @@ func processJwt(config *api.Client) echo.MiddlewareFunc {
 	middlewareObj := echojwt.JWT([]byte("secret"))
 	profile := util.GetEnv("SPRING_PROFILES_ACTIVE")
 	if strings.Contains(profile, "jwks") {
-		issuers := map[string]string{"http://localhost:8080": "http://localhost:8080/.well-known/jwks.json", "https://spendingbetter.com": "https://spendingbetter.com/.well-known/jwks.json"}
+		issuers := map[string]string{"http://localhost:8080": "http://localhost:8080/.well-known/jwks.json", "https://spendingbetter.com": "https://spendingbetter.com/oauth2/jwks"}
 
 		funcK := func(token *jwt.Token) (interface{}, error) {
 			issuer, err := token.Claims.GetIssuer()
