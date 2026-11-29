@@ -9,16 +9,14 @@
 # Swagger UIs come through the gateway too (gateway identity), so no open paths are needed.
 # authentication-service and react-webapp are not covered (plaintext callers).
 #
-# DRY RUN: istio.io/dry-run: "true" only counts what would be denied. Check with
-#   kubectl exec deploy/<app> -c istio-proxy -- pilot-agent request GET stats | grep shadow_denied
-# Enforce: delete the istio.io/dry-run annotations and re-apply. Rollback: kubectl delete -f this file.
+# ENFORCED since 2026-11-28 (dry-run 2026-11-27/28 showed no unexpected callers).
+# A new caller needs adding here first, or it gets 403 "RBAC: access denied". Rollback: kubectl delete -f this file.
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
 metadata:
   name: kotlin-service-callers
   namespace: default
-  annotations: { istio.io/dry-run: "true" }
 spec:
   selector: { matchLabels: { app: kotlin-service } }
   action: ALLOW
@@ -31,7 +29,6 @@ kind: AuthorizationPolicy
 metadata:
   name: person-service-callers
   namespace: default
-  annotations: { istio.io/dry-run: "true" }
 spec:
   selector: { matchLabels: { app: person-service } }
   action: ALLOW
@@ -44,7 +41,6 @@ kind: AuthorizationPolicy
 metadata:
   name: user-service-callers
   namespace: default
-  annotations: { istio.io/dry-run: "true" }
 spec:
   selector: { matchLabels: { app: user-service } }
   action: ALLOW
@@ -57,7 +53,6 @@ kind: AuthorizationPolicy
 metadata:
   name: go-service-callers
   namespace: default
-  annotations: { istio.io/dry-run: "true" }
 spec:
   selector: { matchLabels: { app: go-service } }
   action: ALLOW
@@ -70,7 +65,6 @@ kind: AuthorizationPolicy
 metadata:
   name: python-service-callers
   namespace: default
-  annotations: { istio.io/dry-run: "true" }
 spec:
   selector: { matchLabels: { app: python-service } }
   action: ALLOW
@@ -83,7 +77,6 @@ kind: AuthorizationPolicy
 metadata:
   name: quarkus-service-callers
   namespace: default
-  annotations: { istio.io/dry-run: "true" }
 spec:
   selector: { matchLabels: { app: quarkus-service } }
   action: ALLOW
@@ -96,7 +89,6 @@ kind: AuthorizationPolicy
 metadata:
   name: rust-service-callers
   namespace: default
-  annotations: { istio.io/dry-run: "true" }
 spec:
   selector: { matchLabels: { app: rust-service } }
   action: ALLOW
@@ -109,7 +101,6 @@ kind: AuthorizationPolicy
 metadata:
   name: dotnet-service-callers
   namespace: default
-  annotations: { istio.io/dry-run: "true" }
 spec:
   selector: { matchLabels: { app: dotnet-service } }
   action: ALLOW
@@ -122,7 +113,6 @@ kind: AuthorizationPolicy
 metadata:
   name: php-service-callers
   namespace: default
-  annotations: { istio.io/dry-run: "true" }
 spec:
   selector: { matchLabels: { app: php-service } }
   action: ALLOW

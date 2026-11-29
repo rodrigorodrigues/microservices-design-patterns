@@ -13,11 +13,10 @@ spec:
   selector: { matchLabels: { app: user-service } }
   jwtRules:
     - issuer: https://spendingbetter.com
-      # Fetched by istiod (no sidecar) over the cluster network; authentication-service:9999 accepts plaintext
-      # (ingress-authentication-service in istio-mtls-strict.yml).
-      jwksUri: http://authentication-service.default.svc.cluster.local:9999/.well-known/jwks.json
+      # Fetched by istiod (no sidecar) through the public URL (Traefik -> gateway -> authentication-service).
+      jwksUri: https://spendingbetter.com/.well-known/jwks.json
       # Istio strips the validated token by default; user-service checks it again itself.
-      forwardOriginalToken: <REDACTED>
+      forwardOriginalToken: true
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy

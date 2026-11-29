@@ -39,15 +39,6 @@ spec:
   portLevelMtls:
     8080: { mode: PERMISSIVE }
 ---
-# Traefik
-apiVersion: security.istio.io/v1
-kind: PeerAuthentication
-metadata: { name: ingress-react-webapp, namespace: default }
-spec:
-  selector: { matchLabels: { app: react-webapp } }
-  portLevelMtls:
-    3003: { mode: PERMISSIVE }
----
 # Grafana queries (3100) and the sidecar-less OpenTelemetry Collector's OTLP export (4317)
 apiVersion: security.istio.io/v1
 kind: PeerAuthentication

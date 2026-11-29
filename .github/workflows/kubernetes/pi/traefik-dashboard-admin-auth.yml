@@ -1,4 +1,4 @@
-# Traefik dashboard (/traefik) login: same session check as Kiali's app-login middleware, plus ROLE_ADMIN.
+# Traefik dashboard (/traefik) login: authentication-service session check plus ROLE_ADMIN (via the Istio gateway).
 #
 # Traefik ForwardAuth -> this nginx (njs) adapter -> authentication-service /api/authenticatedUser.
 # authenticatedUser accepts the browser's session cookie (or a Bearer token) and answers with the user's access token;
@@ -90,7 +90,7 @@ data:
       if (reply.status !== 200) {
         return null;
       }
-      token = <REDACTED>
+      token = accessToken(reply);
       claims = decode(token);
       if (!claims) {
         return null;
@@ -121,7 +121,8 @@ data:
     js_import admin_auth from /etc/nginx/njs/admin_auth.js;
     js_shared_dict_zone zone=auth_cache:1m timeout=300s evict;
     upstream authentication_service {
-      server authentication-service.default.svc.cluster.local:9999;
+      # Through the Istio gateway (mTLS into authentication-service), like the browser; Host is spendingbetter.com.
+      server edge-istio.istio-ingress.svc.cluster.local:80;
     }
     server {
       listen 8080;

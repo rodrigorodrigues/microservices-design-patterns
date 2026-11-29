@@ -7,7 +7,7 @@ always allowed; every request to the path needs a valid token. OPTIONS (CORS pre
 import sys
 
 ISSUER = "https://spendingbetter.com"
-JWKS = "http://authentication-service.default.svc.cluster.local:9999/.well-known/jwks.json"
+JWKS = "https://spendingbetter.com/.well-known/jwks.json"
 # app label, port, [(path, authority prefix or None = valid token only)]
 SERVICES = [
     ("person-service", 8082, [("/api/people", "PERSON")]),
@@ -51,7 +51,7 @@ spec:
   jwtRules:
     - issuer: {ISSUER}
       jwksUri: {JWKS}
-      forwardOriginalToken: <REDACTED># the service validates the token again itself
+      forwardOriginalToken: true   # the service validates the token again itself
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
