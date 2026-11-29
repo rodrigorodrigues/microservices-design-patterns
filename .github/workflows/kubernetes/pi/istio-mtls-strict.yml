@@ -24,15 +24,6 @@ spec:
 # Traefik
 apiVersion: security.istio.io/v1
 kind: PeerAuthentication
-metadata: { name: ingress-authentication-service, namespace: default }
-spec:
-  selector: { matchLabels: { app: authentication-service } }
-  portLevelMtls:
-    9999: { mode: PERMISSIVE }
----
-# Traefik
-apiVersion: security.istio.io/v1
-kind: PeerAuthentication
 metadata: { name: ingress-daniel-newcount-service, namespace: default }
 spec:
   selector: { matchLabels: { app: daniel-newcount-service } }
