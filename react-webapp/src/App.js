@@ -30,6 +30,8 @@ import BookList from "./book/BookList";
 import BookEdit from "./book/BookEdit";
 import StockList from "./stock/StockList";
 import StockEdit from "./stock/StockEdit";
+import WarehouseList from "./warehouse/WarehouseList";
+import WarehouseEdit from "./warehouse/WarehouseEdit";
 import ModalPopup from './common/Modal';
 import CreateAll from "./admin/CreateAll";
 import ActivityDetector from 'react-activity-detector';
@@ -241,6 +243,10 @@ class App extends Component {
                    component={() => <StockList {...this.state} onRemoveAuthentication={this.removeAuthentication} />} />
             <Route path='/stocks/:id'
                    component={() => <StockEdit {...this.state} onRemoveAuthentication={this.removeAuthentication} />} />
+            <Route path='/warehouses' exact={true}
+                   component={() => <WarehouseList {...this.state} onRemoveAuthentication={this.removeAuthentication} />} />
+            <Route path='/warehouses/:id'
+                   component={() => <WarehouseEdit {...this.state} onRemoveAuthentication={this.removeAuthentication} />} />
             <Route path='/posts' exact={true}
                    component={() => <PostList {...this.state} onRemoveAuthentication={this.removeAuthentication} />} />
             <Route path='/posts/:id'

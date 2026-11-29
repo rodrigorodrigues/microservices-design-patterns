@@ -165,6 +165,19 @@ class HomeContent extends Component {
         </NavItem>);
     }
 
+    displayWarehousesButton(authorities) {
+        const hasWarehousePermission = ((authorities !== undefined) && authorities.some(item => item === 'ROLE_ADMIN' || item === 'ROLE_WAREHOUSES_READ'
+        || item === 'ROLE_WAREHOUSES_CREATE' || item === 'ROLE_WAREHOUSES_SAVE' || item === 'ROLE_WAREHOUSES_DELETE' || item === 'SCOPE_openid'));
+        return (<NavItem eventKey="warehouses" disabled={(!hasWarehousePermission)}>
+            <NavIcon>
+                <i className="fa fa-fw fa-archive" style={{ fontSize: '1.75em', verticalAlign: 'middle' }} title="rust service - warehouses" />
+            </NavIcon>
+            <NavText style={{ paddingRight: 32 }} title="Warehouses">
+                Warehouses
+            </NavText>
+        </NavItem>);
+    }
+
     displayAdminButtons(authorities) {
         const isAdmin = this.hasAdminAccess(authorities);
         return (<NavItem eventKey="admin" disabled={(!isAdmin)}>
@@ -354,6 +367,10 @@ class HomeContent extends Component {
                 <Breadcrumbs.Item>
                     <Anchor href="./stocks">Manage Stocks</Anchor>
                 </Breadcrumbs.Item>}
+                {isAuthenticated &&
+                <Breadcrumbs.Item>
+                    <Anchor href="./warehouses">Manage Warehouses</Anchor>
+                </Breadcrumbs.Item>}
                 {this.hasAdminAccess(authorities) &&
                 <Breadcrumbs.Item>
                     <Anchor href="./admin/createAll">Admin - Create All</Anchor>
@@ -429,6 +446,7 @@ class HomeContent extends Component {
                         {this.displayProductsButton(authorities)}
                         {this.displayBooksButton(authorities)}
                         {this.displayStocksButton(authorities)}
+                        {this.displayWarehousesButton(authorities)}
                         {this.displayWeekMenuButtons(authorities)}
                         <Separator />
                         {this.displayLogoutButton()}
