@@ -26,6 +26,7 @@ import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.OctetSequenceKey;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
@@ -209,9 +210,12 @@ public class AuthenticationServiceApplication implements ApplicationContextAware
     @Bean
     @ConditionalOnMissingBean
     public JWKSource<SecurityContext> rsaJwkSource(KeyPair keyPair, AuthenticationProperties properties) {
+        // alg/use published too: some clients (rust-service's jwks crate) reject a key without "alg"
         JWK jwk = new RSAKey.Builder((RSAPublicKey) keyPair.getPublic())
             .privateKey(keyPair.getPrivate())
             .keyID(properties.getKid())
+            .algorithm(JWSAlgorithm.RS256)
+            .keyUse(KeyUse.SIGNATURE)
             .build();
         return new ImmutableJWKSet<>(new JWKSet(jwk));
     }

@@ -6,9 +6,11 @@ import java.security.interfaces.RSAPublicKey;
 import java.util.List;
 
 import com.microservice.authentication.autoconfigure.AuthenticationProperties;
+import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKMatcher;
 import com.nimbusds.jose.jwk.JWKSelector;
+import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 import org.junit.jupiter.api.Test;
@@ -30,6 +32,8 @@ class RsaJwkSourceTest {
         assertThat(keys).hasSize(1);
         assertThat(keys.get(0).getKeyID()).isEqualTo("test");
         assertThat(keys.get(0).isPrivate()).isTrue();
+        assertThat(keys.get(0).getAlgorithm()).isEqualTo(JWSAlgorithm.RS256);
+        assertThat(keys.get(0).getKeyUse()).isEqualTo(KeyUse.SIGNATURE);
         assertThat(keys.get(0).toRSAKey().toRSAPublicKey().getModulus())
             .isEqualTo(((RSAPublicKey) keyPair.getPublic()).getModulus());
     }
