@@ -8,6 +8,8 @@ use log::{debug, error, info};
 use std::env;
 use std::future::{ready, Ready};
 use std::rc::Rc;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use jwks::Jwks;
 use crate::models::Claims;
 
@@ -112,6 +114,24 @@ where
     }
 }
 
+// JWKS cache: fetched once and reused for JWKS_TTL, instead of a download per request.
+const JWKS_TTL: Duration = Duration::from_secs(300);
+// A refresh for an unknown kid at most this often, so tokens with made-up kids can't force a fetch per request.
+const JWKS_MIN_REFRESH: Duration = Duration::from_secs(30);
+static JWKS_CACHE: Mutex<Option<(String, Instant, Jwks)>> = Mutex::new(None);
+
+async fn cached_jwks(jwks_url: &str, unknown_kid: bool) -> Result<Jwks, String> {
+    if let Some((url, fetched, jwks)) = JWKS_CACHE.lock().unwrap().as_ref() {
+        let max_age = if unknown_kid { JWKS_MIN_REFRESH } else { JWKS_TTL };
+        if url == jwks_url && fetched.elapsed() < max_age {
+            return Ok(jwks.clone());
+        }
+    }
+    let jwks = Jwks::from_jwks_url(jwks_url).await.map_err(|e| format!("Failed to fetch JWKS: {}", e))?;
+    *JWKS_CACHE.lock().unwrap() = Some((jwks_url.to_string(), Instant::now(), jwks.clone()));
+    Ok(jwks)
+}
+
 async fn validate_token(token: &str, jwks_validation: bool,
                         jwks_url: String, secret_token: String, algorithm: Algorithm) -> Result<Claims, String> {
     // Step 4: Validate the JWT
@@ -127,25 +147,19 @@ async fn validate_token(token: &str, jwks_validation: bool,
         _ => validation.validate_aud = false,
     }
     if jwks_validation {
-        // Step 2: Fetch JWKS from the provider
-        let jwks = match Jwks::from_jwks_url(jwks_url).await {
-            Ok(jwks) => {
-                jwks
-            }
-            Err(e) => {
-                return Err(format!("Failed to fetch JWKS: {}", e));
-            }
-        };
+        // Step 2: the key named by the token's kid, from the cached JWKS
+        let kid = decode_header(token)
+            .map_err(|e| format!("Failed to decode token header: {}", e))?
+            .kid
+            .ok_or("Token header has no kid")?;
+        let mut jwks = cached_jwks(&jwks_url, false).await?;
+        if !jwks.keys.contains_key(&kid) {
+            // Unknown kid: the auth server may have a new key
+            jwks = cached_jwks(&jwks_url, true).await?;
+        }
 
         // Step 3: Get the specific JWK for this JWT
-        let jwk = match jwks.keys.get("test") {
-            Some(jwk) => {
-                jwk
-            }
-            None => {
-                return Err("Failed to fetch kid".to_owned());
-            }
-        };
+        let jwk = jwks.keys.get(&kid).ok_or_else(|| format!("No key for kid {}", kid))?;
 
         let token_data = decode::<Claims>(token, &jwk.decoding_key, &validation)
             .map_err(|e| format!("Failed to decode token: {}", e))?;
@@ -196,5 +210,33 @@ mod tests {
         env::set_var("JWT_AUDIENCE", "https://other.example");
         assert!(validate().await.unwrap_err().contains("InvalidAudience"), "wrong aud rejected");
         env::remove_var("JWT_AUDIENCE");
+    }
+
+    #[actix_rt::test]
+    async fn jwks_is_fetched_once_and_cached() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        const JWKS: &str = r#"{"keys":[{"kty":"RSA","e":"AQAB","use":"sig","kid":"test","alg":"RS256","n":"nmqYmCX7sPhW_Heuf2ghNNV1Tvnn3YSGbP_QHfwWtZvTS2PDQcaXlkQ6JlD2V9V3ANdXDXJRr55WMn5StDM8mfc95covSomXgj8SX8ULP0smeK0BvWbHGF8JHI5t0kmXq7i7s2J-jr55XLEqKhjJfGTfbzepLBaV-MnhCptIUfi7kFIBU5ZyCoaeZtBxZOhOe1xiVDBearrNObFA86gplQ_q-3qluIJBiDyAlYCZWnK67Fo1hr0mxc1_BVWcgnD0Qu8c9VUwt-OH8-xLiPJ0va86B1kUmW635qv1584KQfH7nY2zJj0pBtny0eXteKyfugY8vCZz6zxpIo7YtFT7rQ"}]}"#;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/oauth2/jwks", listener.local_addr().unwrap());
+        let hits = Arc::new(AtomicUsize::new(0));
+        let counter = hits.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                counter.fetch_add(1, Ordering::SeqCst);
+                let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", JWKS.len(), JWKS);
+            }
+        });
+
+        assert!(cached_jwks(&url, false).await.unwrap().keys.contains_key("test"));
+        assert!(cached_jwks(&url, false).await.is_ok());
+        assert!(cached_jwks(&url, true).await.is_ok(), "unknown kid within 30 s: no new fetch");
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
     }
 }
