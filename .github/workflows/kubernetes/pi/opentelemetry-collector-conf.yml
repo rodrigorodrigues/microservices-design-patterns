@@ -1,0 +1,74 @@
+# OpenTelemetry collector config (was only live). transform/enduser decodes the enduser.scope span tag:
+# Envoy Base64-encodes non-string JWT claims (outputClaimToHeaders in istio-jwt-*.yml).
+apiVersion: v1
+data:
+  opentelemetry-collector-config: "receivers:\n  opencensus:\n    endpoint: 0.0.0.0:55678\n\
+    \  otlp:\n    protocols:\n      grpc:\n        endpoint: 0.0.0.0:4317\n      http:\n\
+    \        endpoint: 0.0.0.0:4318\n  prometheus:\n    config:\n      global:\n \
+    \       external_labels:\n          otel_name: otel-collector\n      scrape_configs:\n\
+    \      - job_name: otel-collector\n        scrape_interval: 15s\n        static_configs:\n\
+    \        - targets:\n          - 0.0.0.0:8889\n        metric_relabel_configs:\n\
+    \        - source_labels:\n          - service_name\n          regex: (.*)\n \
+    \         action: replace\n          target_label: span_name\n          replacement:\
+    \ $$1\nprocessors:\n  transform:\n    metric_statements:\n    - context: datapoint\n\
+    \      statements:\n      - set(attributes[\"span.name\"], attributes[\"service.name\"\
+    ])\n  filter/drop-traces:\n    error_mode: ignore\n    traces:\n      span:\n\
+    \      - IsMatch(resource.attributes[\"service.name\"], \"tempo.default\")\n \
+    \     - IsMatch(resource.attributes[\"service.name\"], \"loki.default\")\n   \
+    \   - IsMatch(resource.attributes[\"service.name\"], \"fluent-bit.default\")\n\
+    \      - IsMatch(attributes[\"http.url\"], \"^/spring-petclinic/actuator\")\n\
+    \      - IsMatch(attributes[\"url.path\"], \"^/spring-petclinic/actuator\")\n\
+    \      - IsMatch(attributes[\"http.url\"], \"^http://opentelemetry-collector\"\
+    )\n      - IsMatch(attributes[\"http.route\"], \"^/actuator\")\n  tail_sampling:\n\
+    \    decision_wait: 10s\n    num_traces: 50000\n    policies:\n    - name: keep-api-url-path\n\
+    \      type: string_attribute\n      string_attribute:\n        key: url.path\n\
+    \        values:\n        - /api/\n        enabled_regex_matching: true\n    -\
+    \ name: keep-api-http-url\n      type: string_attribute\n      string_attribute:\n\
+    \        key: http.url\n        values:\n        - /api/\n        enabled_regex_matching:\
+    \ true\n  filter/drop-logs:\n    error_mode: ignore\n    logs:\n      log_record:\n\
+    \      - IsMatch(attributes[\"pod\"], \"tempo-0\")\n      - IsMatch(attributes[\"\
+    pod\"], \"loki-0\")\n      - IsMatch(attributes[\"pod\"], \"^fluent-bit-\")\n\
+    \      - IsMatch(attributes[\"pod\"], \"^opentelemetry-collector-\")\n  batch:\
+    \ null\n  attributes:\n    actions:\n    - action: insert\n      key: loki.attribute.labels\n\
+    \      value: pod, namespace,cluster,mesh\n  transform/enduser:\n    error_mode:\
+    \ ignore\n    trace_statements:\n    - context: span\n      conditions:\n    \
+    \  - attributes[\"enduser.scope\"] != nil and IsMatch(attributes[\"enduser.scope\"\
+    ],\n        \"^Wy\")\n      statements:\n      - set(attributes[\"enduser.scope\"\
+    ], ParseJSON(Decode(attributes[\"enduser.scope\"],\n        \"base64\")))\nexporters:\n\
+    \  loki:\n    endpoint: http://loki.default.svc:3100/loki/api/v1/push\n  debug:\n\
+    \    verbosity: normal\n    sampling_initial: 5\n    sampling_thereafter: 1000\n\
+    \  otlp:\n    endpoint: tempo.default.svc.cluster.local:4317\n    tls:\n     \
+    \ insecure: true\n    sending_queue:\n      enabled: true\n    retry_on_failure:\n\
+    \      enabled: true\n  otlp/jaeger:\n    endpoint: jaeger-collector.istio-system.svc.cluster.local:4317\n\
+    \    tls:\n      insecure: true\n  prometheus/servicegraph:\n    endpoint: prometheus.istio-system.svc.cluster.local:9090\n\
+    \    namespace: servicegraph\n  prometheusremotewrite:\n    endpoint: http://prometheus.istio-system.svc.cluster.local:9090/api/v1/write\n\
+    \    target_info:\n      enabled: true\n    tls:\n      insecure: true\n  prometheus:\n\
+    \    endpoint: 0.0.0.0:8889\n  otlphttp:\n    logs_endpoint: http://chatbot-service.default.svc.cluster.local:8080/v1/logs\n\
+    \    compression: none\n    headers:\n      Content-Type: application/x-protobuf\n\
+    connectors:\n  servicegraph:\n    latency_histogram_buckets:\n    - 100ms\n  \
+    \  - 250ms\n    - 1s\n    - 5s\n    - 10s\n    dimensions:\n    - db.system\n\
+    \    - messaging.system\n    virtual_node_peer_attributes:\n    - db.name\n  \
+    \  - db.system\n    - messaging.system\n    - peer.service\n    virtual_node_extra_label:\
+    \ true\n  spanmetrics:\n    namespace: traces.spanmetrics\n    histogram:\n  \
+    \    unit: s\n    dimensions:\n    - name: http.method\n      default: GET\n \
+    \   - name: http.status_code\n    exemplars:\n      enabled: true\n    events:\n\
+    \      enabled: true\n      dimensions:\n      - name: exception.type\n      -\
+    \ name: exception.message\n    resource_metrics_key_attributes:\n    - service.name\n\
+    \    - telemetry.sdk.language\n    - telemetry.sdk.name\nextensions:\n  health_check:\
+    \ null\nservice:\n  extensions:\n  - health_check\n  pipelines:\n    logs:\n \
+    \     receivers:\n      - otlp\n      processors:\n      - attributes\n      -\
+    \ filter/drop-logs\n      exporters:\n      - loki\n      - debug\n      - otlphttp\n\
+    \    metrics/exportermetrics:\n      receivers:\n      - otlp\n      - spanmetrics\n\
+    \      - servicegraph\n      processors:\n      - batch\n      exporters:\n  \
+    \    - prometheus\n    metrics/prometheusexport:\n      receivers:\n      - prometheus\n\
+    \      processors:\n      - batch\n      exporters:\n      - debug\n      - prometheusremotewrite\n\
+    \    traces:\n      receivers:\n      - otlp\n      - opencensus\n      processors:\n\
+    \      - filter/drop-traces\n      - transform/enduser\n      - tail_sampling\n\
+    \      - batch\n      exporters:\n      - otlp\n      - otlp/jaeger\n      - debug\n\
+    \      - spanmetrics\n      - servicegraph\n"
+kind: ConfigMap
+metadata:
+  labels:
+    app: opentelemetry-collector
+  name: opentelemetry-collector-conf
+  namespace: default

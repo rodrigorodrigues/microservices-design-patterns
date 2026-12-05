@@ -9,7 +9,7 @@ spec:
       app: kotlin-service
   jwtRules:
   - issuer: "https://spendingbetter.com"
-    jwksUri: "https://spendingbetter.com/.well-known/jwks.json"
+    jwksUri: "https://spendingbetter.com/oauth2/jwks"
 ---
 apiVersion: security.istio.io/v1beta1
 kind: RequestAuthentication
@@ -22,7 +22,7 @@ spec:
       app: person-service
   jwtRules:
   - issuer: "https://spendingbetter.com"
-    jwksUri: "https://spendingbetter.com/.well-known/jwks.json"
+    jwksUri: "https://spendingbetter.com/oauth2/jwks"
 ---
 ---
 apiVersion: security.istio.io/v1beta1

@@ -51,7 +51,7 @@ spec:
                   name: php-service-mongodb
                   key: uri
             - name: COM_MICROSERVICE_AUTHENTICATION_JWK_KEY_SET_URI
-              value: "<REDACTED>"
+              value: https://spendingbetter.com/oauth2/jwks
             - name: CONSUL_ENABLED
               value: "false"
             - name: LOG_LEVEL

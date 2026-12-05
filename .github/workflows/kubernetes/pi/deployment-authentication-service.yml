@@ -46,6 +46,11 @@ spec:
               mountPath: "/etc/ssl_certs"
               readOnly: true              
           env:
+            - name: JWKS_URL   # JWKS: Spring Authorization Server /oauth2/jwks
+              value: https://spendingbetter.com/oauth2/jwks
+            # After a Google/form login, go back to the React app (fallback when no page was saved).
+            - name: COM_MICROSERVICE_AUTHENTICATION_DEFAULT_SUCCESS_URL
+              value: /react-webapp/   # trailing slash: nginx would otherwise redirect to its internal port 3003
             - name: LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_CLOUD
               value: info
             - name: LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY
@@ -157,12 +162,8 @@ spec:
               value: "true"
             - name: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_CLIENT_ID
               value: "<REDACTED>"
-            - name: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_CLIENT_SECRET
-              value: "<REDACTED>"
             - name: CLIENT_ID
               value: <REDACTED>
-            - name: CLIENT_SECRET
-              value: "<REDACTED>"
             - name: SPRING_CLOUD_KUBERNETES_CONFIG_NAME
               value: "authentication-service"
             - name: EMAIL_USERNAME

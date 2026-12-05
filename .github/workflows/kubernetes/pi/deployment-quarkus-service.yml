@@ -55,6 +55,8 @@ spec:
             limits:
               memory: "512Mi"
           env:
+            - name: JWKS_URL   # JWKS: Spring Authorization Server /oauth2/jwks
+              value: https://spendingbetter.com/oauth2/jwks
             - name: JAVA_OPTS
               value: -Xms256m -Xmx512m
             - name: QUARKUS_HTTP_PORT

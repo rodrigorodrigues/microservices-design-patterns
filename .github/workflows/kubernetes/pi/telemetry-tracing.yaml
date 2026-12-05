@@ -7,6 +7,12 @@ spec:
     - providers:
         - name: opentelemetry #jaeger #opentelemetry #tempo
       randomSamplingPercentage: 100.00
+      # Token claims on every sidecar span (headers set by the RequestAuthentications, istio-jwt-*.yml)
+      customTags:
+        enduser.id:
+          header: { name: x-jwt-sub }
+        enduser.scope:
+          header: { name: x-jwt-scopes }
   accessLogging:
     - providers:
         - name: envoy
@@ -42,3 +48,17 @@ spec:
 #      match:
 #        mode: CLIENT_AND_SERVER
 #        metric: ALL_METRICS
+---
+# Istio ingress gateway (edge-istio): same provider, 100% sampling. Without it the gateway uses the mesh default (1%)
+# and marks the other 99% of requests "not traced" in x-request-id; the sidecars follow that decision, so mesh-default
+# above never produced spans for traffic coming through the gateway.
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: gateway-tracing
+  namespace: istio-ingress
+spec:
+  tracing:
+    - providers:
+        - name: opentelemetry
+      randomSamplingPercentage: 100.00

@@ -119,7 +119,7 @@ spec:
             - name: DEBUG
               value: jwt,redis,web
             - name: JWKS_URL
-              value: http://authentication-service:9999/.well-known/jwks.json                
+              value: http://authentication-service:9999/oauth2/jwks                
             - name: JWKS_VALIDATION
               value: "true"
             - name: SSO_REDIS_ENABLED

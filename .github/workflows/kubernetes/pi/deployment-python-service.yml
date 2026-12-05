@@ -79,7 +79,7 @@ spec:
             - name: JAEGER_HOST
               value: jaeger-collector.istio-system.svc.cluster.local
             - name: JWKS_URL
-              value: https://spendingbetter.com/.well-known/jwks.json                
+              value: https://spendingbetter.com/oauth2/jwks                
             - name: JWKS_VALIDATION
               value: "true"
           ports:

@@ -63,6 +63,8 @@ spec:
               mountPath: "/etc/ssl_certs_pub"
               readOnly: true
           env:
+            - name: SPRING_APPLICATION_JSON   # JWKS: Spring Authorization Server /oauth2/jwks
+              value: '{"com":{"microservice":{"web":{"tenants":{"[https://spendingbetter.com]":"https://spendingbetter.com/oauth2/jwks"}}}}}'
             # Atlas serverless refuses the Mongo health check (hello on db local); the app itself works.
             - name: MANAGEMENT_HEALTH_MONGODB_ENABLED   # Spring Boot 4 name (Boot 3: ...MONGO_ENABLED)
               value: "false"

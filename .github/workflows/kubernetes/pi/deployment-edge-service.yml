@@ -120,7 +120,7 @@ spec:
             - name: SPRING_MAIN_ALLOW_CIRCULAR_REFERENCES
               value: "true"
             - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI
-              value: "<REDACTED>"
+              value: https://spendingbetter.com/oauth2/jwks
               #- name: SPRING_CONFIG_IMPORT
               #value: optional:consul
               #- name: LOGGING_LEVEL_ORG_SPRINGFRAMEWORK

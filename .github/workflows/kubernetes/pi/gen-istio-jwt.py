@@ -7,7 +7,7 @@ always allowed; every request to the path needs a valid token. OPTIONS (CORS pre
 import sys
 
 ISSUER = "https://spendingbetter.com"
-JWKS = "https://spendingbetter.com/.well-known/jwks.json"
+JWKS = "https://spendingbetter.com/oauth2/jwks"
 # app label, port, [(path, authority prefix or None = valid token only)]
 SERVICES = [
     ("person-service", 8082, [("/api/people", "PERSON")]),
@@ -52,6 +52,11 @@ spec:
     - issuer: {ISSUER}
       jwksUri: {JWKS}
       forwardOriginalToken: true   # the service validates the token again itself
+      # Validated claims as headers (Envoy overwrites any client-sent value); telemetry-tracing.yaml
+      # turns them into the span tags enduser.id / enduser.scope.
+      outputClaimToHeaders:
+        - {{ header: x-jwt-sub, claim: sub }}
+        - {{ header: x-jwt-scopes, claim: scopes }}
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy

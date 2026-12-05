@@ -15,8 +15,13 @@ spec:
   selector: { matchLabels: { app: person-service } }
   jwtRules:
     - issuer: https://spendingbetter.com
-      jwksUri: https://spendingbetter.com/.well-known/jwks.json
+      jwksUri: https://spendingbetter.com/oauth2/jwks
       forwardOriginalToken: true   # the service validates the token again itself
+      # Validated claims as headers (Envoy overwrites any client-sent value); telemetry-tracing.yaml
+      # turns them into the span tags enduser.id / enduser.scope.
+      outputClaimToHeaders:
+        - { header: x-jwt-sub, claim: sub }
+        - { header: x-jwt-scopes, claim: scopes }
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
@@ -48,8 +53,13 @@ spec:
   selector: { matchLabels: { app: kotlin-service } }
   jwtRules:
     - issuer: https://spendingbetter.com
-      jwksUri: https://spendingbetter.com/.well-known/jwks.json
+      jwksUri: https://spendingbetter.com/oauth2/jwks
       forwardOriginalToken: true   # the service validates the token again itself
+      # Validated claims as headers (Envoy overwrites any client-sent value); telemetry-tracing.yaml
+      # turns them into the span tags enduser.id / enduser.scope.
+      outputClaimToHeaders:
+        - { header: x-jwt-sub, claim: sub }
+        - { header: x-jwt-scopes, claim: scopes }
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
@@ -81,8 +91,13 @@ spec:
   selector: { matchLabels: { app: quarkus-service } }
   jwtRules:
     - issuer: https://spendingbetter.com
-      jwksUri: https://spendingbetter.com/.well-known/jwks.json
+      jwksUri: https://spendingbetter.com/oauth2/jwks
       forwardOriginalToken: true   # the service validates the token again itself
+      # Validated claims as headers (Envoy overwrites any client-sent value); telemetry-tracing.yaml
+      # turns them into the span tags enduser.id / enduser.scope.
+      outputClaimToHeaders:
+        - { header: x-jwt-sub, claim: sub }
+        - { header: x-jwt-scopes, claim: scopes }
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
@@ -114,8 +129,13 @@ spec:
   selector: { matchLabels: { app: php-service } }
   jwtRules:
     - issuer: https://spendingbetter.com
-      jwksUri: https://spendingbetter.com/.well-known/jwks.json
+      jwksUri: https://spendingbetter.com/oauth2/jwks
       forwardOriginalToken: true   # the service validates the token again itself
+      # Validated claims as headers (Envoy overwrites any client-sent value); telemetry-tracing.yaml
+      # turns them into the span tags enduser.id / enduser.scope.
+      outputClaimToHeaders:
+        - { header: x-jwt-sub, claim: sub }
+        - { header: x-jwt-scopes, claim: scopes }
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
@@ -147,8 +167,13 @@ spec:
   selector: { matchLabels: { app: go-service } }
   jwtRules:
     - issuer: https://spendingbetter.com
-      jwksUri: https://spendingbetter.com/.well-known/jwks.json
+      jwksUri: https://spendingbetter.com/oauth2/jwks
       forwardOriginalToken: true   # the service validates the token again itself
+      # Validated claims as headers (Envoy overwrites any client-sent value); telemetry-tracing.yaml
+      # turns them into the span tags enduser.id / enduser.scope.
+      outputClaimToHeaders:
+        - { header: x-jwt-sub, claim: sub }
+        - { header: x-jwt-scopes, claim: scopes }
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
@@ -180,8 +205,13 @@ spec:
   selector: { matchLabels: { app: python-service } }
   jwtRules:
     - issuer: https://spendingbetter.com
-      jwksUri: https://spendingbetter.com/.well-known/jwks.json
+      jwksUri: https://spendingbetter.com/oauth2/jwks
       forwardOriginalToken: true   # the service validates the token again itself
+      # Validated claims as headers (Envoy overwrites any client-sent value); telemetry-tracing.yaml
+      # turns them into the span tags enduser.id / enduser.scope.
+      outputClaimToHeaders:
+        - { header: x-jwt-sub, claim: sub }
+        - { header: x-jwt-scopes, claim: scopes }
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
@@ -213,8 +243,13 @@ spec:
   selector: { matchLabels: { app: rust-service } }
   jwtRules:
     - issuer: https://spendingbetter.com
-      jwksUri: https://spendingbetter.com/.well-known/jwks.json
+      jwksUri: https://spendingbetter.com/oauth2/jwks
       forwardOriginalToken: true   # the service validates the token again itself
+      # Validated claims as headers (Envoy overwrites any client-sent value); telemetry-tracing.yaml
+      # turns them into the span tags enduser.id / enduser.scope.
+      outputClaimToHeaders:
+        - { header: x-jwt-sub, claim: sub }
+        - { header: x-jwt-scopes, claim: scopes }
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy
@@ -246,8 +281,13 @@ spec:
   selector: { matchLabels: { app: dotnet-service } }
   jwtRules:
     - issuer: https://spendingbetter.com
-      jwksUri: https://spendingbetter.com/.well-known/jwks.json
+      jwksUri: https://spendingbetter.com/oauth2/jwks
       forwardOriginalToken: true   # the service validates the token again itself
+      # Validated claims as headers (Envoy overwrites any client-sent value); telemetry-tracing.yaml
+      # turns them into the span tags enduser.id / enduser.scope.
+      outputClaimToHeaders:
+        - { header: x-jwt-sub, claim: sub }
+        - { header: x-jwt-scopes, claim: scopes }
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy

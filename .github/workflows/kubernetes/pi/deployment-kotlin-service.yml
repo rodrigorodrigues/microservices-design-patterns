@@ -64,6 +64,8 @@ spec:
               mountPath: "/etc/ssl_certs_pub"
               readOnly: true
           env:
+            - name: SPRING_APPLICATION_JSON   # JWKS: Spring Authorization Server /oauth2/jwks
+              value: '{"com":{"microservice":{"web":{"tenants":{"[https://spendingbetter.com]":"https://spendingbetter.com/oauth2/jwks"}}}}}'
             - name: LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_CLOUD
               value: trace
             - name: SPRING_CLOUD_BOOTSTRAP_ENABLED

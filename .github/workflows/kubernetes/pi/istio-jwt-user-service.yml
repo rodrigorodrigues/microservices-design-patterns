@@ -14,9 +14,14 @@ spec:
   jwtRules:
     - issuer: https://spendingbetter.com
       # Fetched by istiod (no sidecar) through the public URL (Traefik -> gateway -> authentication-service).
-      jwksUri: https://spendingbetter.com/.well-known/jwks.json
+      jwksUri: https://spendingbetter.com/oauth2/jwks
       # Istio strips the validated token by default; user-service checks it again itself.
       forwardOriginalToken: true
+      # Validated claims as headers (Envoy overwrites any client-sent value); telemetry-tracing.yaml
+      # turns them into the span tags enduser.id / enduser.scope.
+      outputClaimToHeaders:
+        - { header: x-jwt-sub, claim: sub }
+        - { header: x-jwt-scopes, claim: scopes }
 ---
 apiVersion: security.istio.io/v1
 kind: AuthorizationPolicy

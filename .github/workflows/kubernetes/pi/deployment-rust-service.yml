@@ -64,8 +64,10 @@ spec:
               value: RS256
             - name: LOG_LEVEL
               value: TRACE
+            - name: JWT_AUDIENCE   # tokens carry aud=https://spendingbetter.com
+              value: https://spendingbetter.com
             - name: JWKS_URL
-              value: https://spendingbetter.com/.well-known/jwks.json                
+              value: https://spendingbetter.com/oauth2/jwks                
             - name: JWKS_VALIDATION
               value: "true"
             - name: CONSUL_ENABLED
