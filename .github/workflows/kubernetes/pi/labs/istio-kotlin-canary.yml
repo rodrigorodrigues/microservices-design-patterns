@@ -1,0 +1,19 @@
+# Istio canary for kotlin-service (/api/tasks), for in-mesh callers: go-service calls it for every /api/posts request
+# (TASKS_API_URL). The caller sidecar applies this; Traefik has no sidecar and keeps using Service kotlin-service (v4).
+# The split is between two Services, so public traffic can never reach v5.
+#
+# Rollback: kubectl delete -f ~/k8s-files/istio-kotlin-canary.yml   (every in-mesh call goes back to v4)
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata: { name: kotlin-service, namespace: default }
+spec:
+  hosts: [kotlin-service.default.svc.cluster.local]
+  http:
+    # Testers: go-service copies the incoming request headers, so X-Canary: true on /api/posts reaches here.
+    - name: testers
+      match: [{ headers: { x-canary: { exact: "true" } } }]
+      route: [{ destination: { host: kotlin-service-v5.default.svc.cluster.local, port: { number: 9092 } } }]
+    - name: canary
+      route:
+        - { destination: { host: kotlin-service.default.svc.cluster.local, port: { number: 9092 } }, weight: 90 }      # v4
+        - { destination: { host: kotlin-service-v5.default.svc.cluster.local, port: { number: 9092 } }, weight: 10 }   # v5

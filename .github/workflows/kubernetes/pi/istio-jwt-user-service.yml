@@ -1,0 +1,45 @@
+# JWT checks in the mesh for user-service: the sidecar validates access tokens from authentication-service and only
+# ROLE_ADMIN may call /api/users. Same rule PingAuthorize applies at the edge (Traefik -> PingAccess -> PingAuthorize),
+# here enforced next to the service, so it also covers calls that don't go through Traefik.
+#
+# RequestAuthentication only rejects requests whose token is invalid (401); a request without a token passes it.
+# Requiring a token and the claim is the AuthorizationPolicy's job (403 "RBAC: access denied").
+#
+# Rollback: kubectl delete -f ~/k8s-files/istio-jwt-user-service.yml
+apiVersion: security.istio.io/v1
+kind: RequestAuthentication
+metadata: { name: user-service-jwt, namespace: default }
+spec:
+  selector: { matchLabels: { app: user-service } }
+  jwtRules:
+    - issuer: https://spendingbetter.com
+      # Fetched by istiod (no sidecar) through the public URL (Traefik -> gateway -> authentication-service).
+      jwksUri: https://spendingbetter.com/oauth2/jwks
+      # Istio strips the validated token by default; user-service checks it again itself.
+      forwardOriginalToken: true
+      # Validated claims as headers (Envoy overwrites any client-sent value); telemetry-tracing.yaml
+      # turns them into the span tags enduser.id / enduser.scope.
+      outputClaimToHeaders:
+        - { header: x-jwt-sub, claim: sub }
+        - { header: x-jwt-scopes, claim: scopes }
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata: { name: user-service-admin-only, namespace: default }
+spec:
+  selector: { matchLabels: { app: user-service } }
+  action: DENY
+  # Port 8083 (http-port) only: a DENY rule with HTTP-only attributes would also block every connection on ports Istio
+  # treats as TCP, such as 8443 (https-port).
+  rules:
+    # No valid token.
+    - from:
+        - source: { notRequestPrincipals: ["*"] }
+      to:
+        - operation: { ports: ["8083"], paths: ["/api/users", "/api/users/*"], notMethods: ["OPTIONS"] }
+    # Valid token, but no ROLE_ADMIN in its authorities claim (a list; matches if any element is ROLE_ADMIN).
+    - to:
+        - operation: { ports: ["8083"], paths: ["/api/users", "/api/users/*"], notMethods: ["OPTIONS"] }
+      when:
+        - key: request.auth.claims[authorities]
+          notValues: ["ROLE_ADMIN"]

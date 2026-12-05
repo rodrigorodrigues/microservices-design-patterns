@@ -1,0 +1,14 @@
+# ztunnel (per-node L4 proxy: mTLS/HBONE for ambient pods) for the ambient lab: node1 only.
+#   helm install ztunnel ~/istio-1.32.0/manifests/charts/ztunnel -n istio-system -f ~/k8s-files/ambient/ztunnel-values.yaml
+# Rollback: helm uninstall ztunnel -n istio-system
+profile: ambient
+global:
+  platform: k3s
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions: [{ key: kubernetes.io/hostname, operator: In, values: [node1] }]
+resources:
+  requests: { cpu: 20m, memory: 48Mi }    # chart default asks for 512Mi, sized for ~200k pods
+  limits: { memory: 256Mi }

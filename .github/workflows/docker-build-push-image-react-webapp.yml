@@ -45,10 +45,12 @@ jobs:
           file: ./react-webapp/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: fielcapao/microservices-design-patterns-react-webapp-service:latest
+          tags: |
+            fielcapao/microservices-design-patterns-react-webapp-service:latest
+            fielcapao/microservices-design-patterns-react-webapp-service:${{ github.sha }}
           build-args: |
-            GITHUB_SHA=$GITHUB_SHA
-            GITHUB_REF=$GITHUB_REF
+            GITHUB_SHA=${{ github.sha }}
+            GITHUB_REF=${{ github.ref }}
             PORT=3003
 
       - name: Image digest

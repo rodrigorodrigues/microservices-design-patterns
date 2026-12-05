@@ -1,0 +1,84 @@
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: sqledge-persistent-storage
+  labels:
+    vol: sqledge-storage
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sqledge
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sqledge
+  template:
+    metadata:
+      labels:
+        app: sqledge
+    spec:
+      volumes:
+        - name: sqledge-storage
+          persistentVolumeClaim:
+            claimName: sqledge-storage
+      containers:
+        - name: sqledge
+          image: mcr.microsoft.com/azure-sql-edge:latest
+          resources:
+            requests:
+              memory: "1024Mi"
+                #cpu: "50m"
+            limits:
+              memory: "1024Mi"
+                #cpu: "100m"            
+          ports:
+            - containerPort: 1433
+          volumeMounts:
+            - name: sqledge-storage
+              mountPath: /var/opt/mssql
+          env:
+            - name: MSSQL_PID
+              value: "Developer"
+            - name: ACCEPT_EULA
+              value: "Y"
+            - name: MSSQL_SA_PASSWORD
+              value: "<REDACTED>"
+            - name: MSSQL_AGENT_ENABLED
+              value: "TRUE"
+            - name: MSSQL_COLLATION
+              value: "SQL_Latin1_General_CP1_CI_AS"
+            - name: MSSQL_LCID
+              value: "1033"
+          startupProbe:
+            exec:
+              command:
+                - /bin/sh
+                - '-c'
+                - '/opt/mssql-tools/bin/sqlcmd -U sa -P "${SA_PASSWORD}" -Q "SELECT \"READY\"" | grep -q "READY"'
+            failureThreshold: 5
+            periodSeconds: 10                
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        fsGroup: 10001
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sqledge
+  labels:
+    app: sqledge
+spec:
+  type: NodePort
+  ports:
+    - port: 1433
+  selector:
+    app: sqledge

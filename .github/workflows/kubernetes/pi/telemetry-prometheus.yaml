@@ -1,0 +1,28 @@
+apiVersion: telemetry.istio.io/v1alpha1
+kind: Telemetry
+metadata:
+  name: replace-span-name-tag
+  namespace: default
+spec:
+  metrics:
+  - providers:
+    - name: prometheus
+    overrides:
+    - tagOverrides:
+        requestId:
+          value: request.headers['requestId']
+
+    - tagOverrides:
+        spanName:
+          #operation: UPSERT
+          value: "upstream_peer.labels['name'].value"
+      match:
+        mode: CLIENT_AND_SERVER
+        metric: ALL_METRICS
+    - tagOverrides:
+        spanName:
+          #operation: UPSERT
+          value: "downstream_peer.labels['name'].value"
+      match:
+        mode: CLIENT_AND_SERVER
+        metric: ALL_METRICS            

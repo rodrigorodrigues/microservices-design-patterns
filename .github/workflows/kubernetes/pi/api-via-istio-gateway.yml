@@ -1,0 +1,137 @@
+# All public /api routes through the Istio ingress gateway:
+#   browser -> Traefik (public TLS) -> Istio gateway edge -> service (mTLS)
+# The IngressRoute at the end sends every /api path to Service istio-ingress/edge-istio; the HTTPRoute picks the
+# backend (same backends and ports as before). Each service validates the access token itself; user-service also has
+# the mesh JWT + ROLE_ADMIN rule (istio-jwt-user-service.yml). PingAccess/PingAuthorize were removed on 2026-11-25.
+#
+# person-service serves plain HTTP on 8082 since 2026-11-28 (was the app's own HTTPS on 8443); mTLS like the rest.
+#
+# Rollback: kubectl delete -f this file   (the shared Ingress then routes /api straight to the services again)
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: { name: api-via-gateway, namespace: default }
+spec:
+  parentRefs: [{ name: edge, namespace: istio-ingress, sectionName: http }]
+  hostnames: [spendingbetter.com]
+  rules:
+    - { name: users,      matches: [{ path: { type: PathPrefix, value: /api/users } }],      backendRefs: [{ name: user-service, port: 8083 }] }
+    - { name: people,     matches: [{ path: { type: PathPrefix, value: /api/people } }],     backendRefs: [{ name: person-service, port: 8082 }] }
+    - { name: tasks,      matches: [{ path: { type: PathPrefix, value: /api/tasks } }],      backendRefs: [{ name: kotlin-service, port: 9092 }] }
+    - { name: products,   matches: [{ path: { type: PathPrefix, value: /api/products } }],   backendRefs: [{ name: python-service, port: 3005 }] }
+    - { name: receipts,   matches: [{ path: { type: PathPrefix, value: /api/receipts } }],   backendRefs: [{ name: python-service, port: 3005 }] }
+    - { name: posts,      matches: [{ path: { type: PathPrefix, value: /api/posts } }],      backendRefs: [{ name: go-service, port: 3006 }] }
+    - { name: companies,  matches: [{ path: { type: PathPrefix, value: /api/companies } }],  backendRefs: [{ name: quarkus-service, port: 8085 }] }
+    - { name: warehouses, matches: [{ path: { type: PathPrefix, value: /api/warehouses } }], backendRefs: [{ name: rust-service, port: 3005 }] }
+    - { name: stocks,     matches: [{ path: { type: PathPrefix, value: /api/stocks } }],     backendRefs: [{ name: dotnet-service, port: 3005 }] }
+    - { name: books,      matches: [{ path: { type: PathPrefix, value: /api/books } }],      backendRefs: [{ name: php-service, port: 8088 }] }
+    # Swagger UIs: /swagger/<x>/... -> the service's own path, with X-Forwarded-Prefix so the UI builds its links
+    # (springdoc: SERVER_FORWARD_HEADERS_STRATEGY=framework) and X-Forwarded-Proto https for "Try it out".
+    - name: swagger-kotlin
+      matches: [{ path: { type: PathPrefix, value: /swagger/tasks } }]
+      filters:
+        - type: URLRewrite
+          urlRewrite: { path: { type: ReplacePrefixMatch, replacePrefixMatch: / } }
+        - type: RequestHeaderModifier
+          requestHeaderModifier: { set: [{ name: X-Forwarded-Prefix, value: /swagger/tasks }, { name: X-Forwarded-Proto, value: https }] }
+      backendRefs: [{ name: kotlin-service, port: 9092 }]
+    - name: swagger-person
+      matches: [{ path: { type: PathPrefix, value: /swagger/persons } }]
+      filters:
+        - type: URLRewrite
+          urlRewrite: { path: { type: ReplacePrefixMatch, replacePrefixMatch: / } }
+        - type: RequestHeaderModifier
+          requestHeaderModifier: { set: [{ name: X-Forwarded-Prefix, value: /swagger/persons }, { name: X-Forwarded-Proto, value: https }] }
+      backendRefs: [{ name: person-service, port: 8082 }]
+    - name: swagger-user
+      matches: [{ path: { type: PathPrefix, value: /swagger/users } }]
+      filters:
+        - type: URLRewrite
+          urlRewrite: { path: { type: ReplacePrefixMatch, replacePrefixMatch: / } }
+        - type: RequestHeaderModifier
+          requestHeaderModifier: { set: [{ name: X-Forwarded-Prefix, value: /swagger/users }, { name: X-Forwarded-Proto, value: https }] }
+      backendRefs: [{ name: user-service, port: 8083 }]
+    - name: swagger-python
+      matches: [{ path: { type: PathPrefix, value: /swagger/python-service } }]
+      filters:
+        - type: URLRewrite
+          urlRewrite: { path: { type: ReplacePrefixMatch, replacePrefixMatch: / } }
+        - type: RequestHeaderModifier
+          requestHeaderModifier: { set: [{ name: X-Forwarded-Prefix, value: /swagger/python-service }, { name: X-Forwarded-Proto, value: https }] }
+      backendRefs: [{ name: python-service, port: 3005 }]
+    # Flask-RESTX (python-service) always loads its spec and UI assets from the site root.
+    - name: swagger-python-root
+      matches: [{ path: { type: Exact, value: /swagger.json } }, { path: { type: PathPrefix, value: /swaggerui } }]
+      backendRefs: [{ name: python-service, port: 3005 }]
+---
+# Traefik: every microservice /api path and the Swagger UIs to the Istio gateway. Higher priority than the shared Ingress, which keeps
+# serving everything else (authentication-service /api paths, react-webapp, open-webui, ...).
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: api-via-istio-gateway
+  namespace: default
+  annotations: { kubernetes.io/ingress.class: traefik }   # this Traefik only loads IngressRoutes with this class
+spec:
+  entryPoints: [websecure]
+  tls: { secretName: ingress-tls-cert }
+  routes:
+    - kind: Rule
+      match: Host(`spendingbetter.com`) && PathPrefix(`/api/users`)
+      priority: 1000
+      services: [{ kind: Service, name: edge-istio, namespace: istio-ingress, port: 80 }]
+    - kind: Rule
+      match: Host(`spendingbetter.com`) && PathPrefix(`/api/people`)
+      priority: 1000
+      services: [{ kind: Service, name: edge-istio, namespace: istio-ingress, port: 80 }]
+    - kind: Rule
+      match: Host(`spendingbetter.com`) && PathPrefix(`/api/tasks`)
+      priority: 1000
+      services: [{ kind: Service, name: edge-istio, namespace: istio-ingress, port: 80 }]
+    - kind: Rule
+      match: Host(`spendingbetter.com`) && PathPrefix(`/api/products`)
+      priority: 1000
+      services: [{ kind: Service, name: edge-istio, namespace: istio-ingress, port: 80 }]
+    - kind: Rule
+      match: Host(`spendingbetter.com`) && PathPrefix(`/api/receipts`)
+      priority: 1000
+      services: [{ kind: Service, name: edge-istio, namespace: istio-ingress, port: 80 }]
+    - kind: Rule
+      match: Host(`spendingbetter.com`) && PathPrefix(`/api/posts`)
+      priority: 1000
+      services: [{ kind: Service, name: edge-istio, namespace: istio-ingress, port: 80 }]
+    - kind: Rule
+      match: Host(`spendingbetter.com`) && PathPrefix(`/api/companies`)
+      priority: 1000
+      services: [{ kind: Service, name: edge-istio, namespace: istio-ingress, port: 80 }]
+    - kind: Rule
+      match: Host(`spendingbetter.com`) && PathPrefix(`/api/warehouses`)
+      priority: 1000
+      services: [{ kind: Service, name: edge-istio, namespace: istio-ingress, port: 80 }]
+    - kind: Rule
+      match: Host(`spendingbetter.com`) && PathPrefix(`/api/stocks`)
+      priority: 1000
+      services: [{ kind: Service, name: edge-istio, namespace: istio-ingress, port: 80 }]
+    - kind: Rule
+      match: Host(`spendingbetter.com`) && PathPrefix(`/api/books`)
+      priority: 1000
+      services: [{ kind: Service, name: edge-istio, namespace: istio-ingress, port: 80 }]
+    - kind: Rule
+      match: Host(`spendingbetter.com`) && PathPrefix(`/swagger/tasks`)
+      priority: 1000
+      services: [{ kind: Service, name: edge-istio, namespace: istio-ingress, port: 80 }]
+    - kind: Rule
+      match: Host(`spendingbetter.com`) && PathPrefix(`/swagger/persons`)
+      priority: 1000
+      services: [{ kind: Service, name: edge-istio, namespace: istio-ingress, port: 80 }]
+    - kind: Rule
+      match: Host(`spendingbetter.com`) && PathPrefix(`/swagger/users`)
+      priority: 1000
+      services: [{ kind: Service, name: edge-istio, namespace: istio-ingress, port: 80 }]
+    - kind: Rule
+      match: Host(`spendingbetter.com`) && PathPrefix(`/swagger/python-service`)
+      priority: 1000
+      services: [{ kind: Service, name: edge-istio, namespace: istio-ingress, port: 80 }]
+    - kind: Rule
+      match: Host(`spendingbetter.com`) && (Path(`/swagger.json`) || PathPrefix(`/swaggerui`))
+      priority: 1000
+      services: [{ kind: Service, name: edge-istio, namespace: istio-ingress, port: 80 }]

@@ -1,0 +1,83 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: php-service
+  labels:
+    app: php-service
+spec:
+  ports:
+    - name: https-port
+      port: 8443
+    - name: http-port
+      port: 8088
+  selector:
+    app: php-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: php-service
+spec:
+  selector:
+    matchLabels:
+      app: php-service
+  replicas: 1
+  template:
+    metadata:
+      annotations:
+        proxy.istio.io/config: '{"proxyStatsMatcher":{"inclusionRegexps":[".*rbac.*"]}}'   # keep Envoy RBAC stats (dry-run policies)
+        # The Istio sidecar breaks the TLS connection to MongoDB Atlas; send MongoDB traffic around it.
+        traffic.sidecar.istio.io/excludeOutboundPorts: "27017"
+      labels:
+        app: php-service
+        version: v1
+    spec:
+      serviceAccountName: php-service   # own mesh identity (Istio AuthorizationPolicies)
+      containers:
+        - name: php-service
+          image: fielcapao/microservices-design-patterns-php-service:latest
+          imagePullPolicy: Always
+          resources:
+            requests:
+              memory: "128Mi"
+            limits:
+              memory: "256Mi"
+          env:
+            - name: SERVER_PORT
+              value: "8088"
+            - name: MONGODB_URI
+              valueFrom:
+                secretKeyRef:
+                  name: php-service-mongodb
+                  key: uri
+            - name: COM_MICROSERVICE_AUTHENTICATION_JWK_KEY_SET_URI
+              value: https://spendingbetter.com/oauth2/jwks
+            - name: CONSUL_ENABLED
+              value: "false"
+            - name: LOG_LEVEL
+              value: info
+          ports:
+            - containerPort: 8088
+          # service:prepare retries MongoDB for up to ~30s before the server starts.
+          startupProbe:
+            httpGet:
+              scheme: HTTP
+              path: /actuator/health
+              port: 8088
+            periodSeconds: 5
+            failureThreshold: 36
+          # Liveness skips MongoDB so an Atlas hiccup doesn't restart the pod.
+          livenessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /actuator/info
+              port: 8088
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /actuator/health
+              port: 8088
+            periodSeconds: 5
+            failureThreshold: 3

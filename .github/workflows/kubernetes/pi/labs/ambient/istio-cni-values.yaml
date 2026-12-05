@@ -1,0 +1,22 @@
+# istio-cni for the ambient lab: node1 only, ambient redirection on, existing namespaces left alone.
+# Installed from ~/istio-1.32.0/manifests/charts/istio-cni (matches istiod 1.32.0, which was installed with istioctl).
+#   helm install istio-cni ~/istio-1.32.0/manifests/charts/istio-cni -n istio-system -f ~/k8s-files/ambient/istio-cni-values.yaml
+# Rollback: helm uninstall istio-cni -n istio-system   (removes its entry from node1's 10-flannel.conflist)
+profile: ambient
+global:
+  platform: k3s          # /var/lib/rancher/k3s/agent/etc/cni/net.d and /var/lib/rancher/k3s/data/cni
+ambient:
+  enabled: true
+# The plugin is chained into node1's CNI config for every pod; skip all existing namespaces so their sidecar pods
+# keep starting exactly as before (istio-init).
+excludeNamespaces: [kube-system, istio-system, default, ping]
+repair:
+  enabled: false         # would otherwise delete pods it considers broken
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions: [{ key: kubernetes.io/hostname, operator: In, values: [node1] }]
+resources:
+  requests: { cpu: 10m, memory: 32Mi }
+  limits: { memory: 128Mi }

@@ -1,0 +1,64 @@
+apiVersion: telemetry.istio.io/v1alpha1
+kind: Telemetry
+metadata:
+  name: mesh-default
+spec:
+  tracing:
+    - providers:
+        - name: opentelemetry #jaeger #opentelemetry #tempo
+      randomSamplingPercentage: 100.00
+      # Token claims on every sidecar span (headers set by the RequestAuthentications, istio-jwt-*.yml)
+      customTags:
+        enduser.id:
+          header: { name: x-jwt-sub }
+        enduser.scope:
+          header: { name: x-jwt-scopes }
+  accessLogging:
+    - providers:
+        - name: envoy
+        - name: otel
+        - name: opentelemetry
+        - name: logging
+      # Was startsWith('/api/') - apps here sit behind a per-app path prefix
+      # (e.g. /daniel-newcount/api/...), so that never matched anything but
+      # the handful of services mounted directly at the domain root
+      # (user-service, kotlin-service, etc.). contains() catches both.
+      filter:
+        expression: request.url_path.contains('/api/')
+
+#  metrics:
+#  - providers:
+#    - name: prometheus
+#    overrides:
+#    - tagOverrides:
+#        requestId:
+#          value: request.headers['requestId']
+
+#    - tagOverrides:
+#        span_name:
+#          #operation: UPSERT
+#          value: "upstream_peer.labels['name'].value"
+#      match:
+#        mode: CLIENT_AND_SERVER
+#        metric: ALL_METRICS
+#    - tagOverrides:
+#        span_name:
+#          #operation: UPSERT
+#          value: "downstream_peer.labels['name'].value"
+#      match:
+#        mode: CLIENT_AND_SERVER
+#        metric: ALL_METRICS
+---
+# Istio ingress gateway (edge-istio): same provider, 100% sampling. Without it the gateway uses the mesh default (1%)
+# and marks the other 99% of requests "not traced" in x-request-id; the sidecars follow that decision, so mesh-default
+# above never produced spans for traffic coming through the gateway.
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: gateway-tracing
+  namespace: istio-ingress
+spec:
+  tracing:
+    - providers:
+        - name: opentelemetry
+      randomSamplingPercentage: 100.00

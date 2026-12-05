@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongodb
+  labels:
+    appdb: mongodb
+spec:
+  serviceName: "mongo"
+  replicas: 1
+  selector:
+    matchLabels:
+      appdb: mongodb
+  template:
+    metadata:
+      labels:
+        appdb: mongodb
+    spec:
+      containers:
+        - name: mongodb
+          image: arm64v8/mongo:4.4.8
+#          command:
+#            - mongod
+#            - "--replSet"
+#            - rs0
+#            - "--noprealloc"
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              memory: "512Mi"
+              #cpu: "50m"
+            limits:
+              memory: "512Mi"
+              #cpu: "100m"
+          ports:
+            - containerPort: 27017
+              #volumeMounts:
+              # - name: mongo-persistent-storage
+              #mountPath: /var/nfs/general/data/db
+#        - name: mongo-sidecar
+#          image: cvallance/mongo-k8s-sidecar
+#env:
+#            - name: MONGO_INITDB_ROOT_USERNAME
+#              valueFrom:
+#                secretKeyRef:
+#                  name: mongodb-secrets
+#                  key: MONGODB_USER
+#            - name: MONGO_INITDB_ROOT_PASSWORD
+#              valueFrom:
+#                secretKeyRef:
+#                  name: mongodb-secrets
+#                  key: MONGODB_PASSWORD
+                  #volumeClaimTemplates:
+                  #- metadata:
+                  #name: mongo-persistent-storage
+                  #annotations:
+                  #volume.beta.kubernetes.io/storage-class: "standard"
+                  #spec:
+                  #accessModes: [ "ReadWriteOnce" ]
+                  #resources:
+                  #requests:
+                  #storage: 5Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongodb
+  labels:
+    app: mongodb
+spec:
+  ports:
+  - port: 27017
+    protocol: TCP
+  selector:
+    appdb: mongodb

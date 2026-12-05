@@ -1,0 +1,10 @@
+# L4 authorization in ambient mode, enforced by ztunnel (no waypoint needed): only the client service account may
+# connect to whoami. Same AuthorizationPolicy API as with sidecars, but only L4 fields (principals, ports, IPs).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata: { name: whoami-only-client, namespace: ambient-lab }
+spec:
+  selector: { matchLabels: { app: whoami } }
+  action: ALLOW
+  rules:
+    - from: [{ source: { principals: ["cluster.local/ns/ambient-lab/sa/client"] } }]

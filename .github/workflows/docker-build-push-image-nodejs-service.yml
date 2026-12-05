@@ -45,7 +45,9 @@ jobs:
           file: ./nodejs-service/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: fielcapao/microservices-design-patterns-nodejs-service:latest
+          tags: |
+            fielcapao/microservices-design-patterns-nodejs-service:latest
+            fielcapao/microservices-design-patterns-nodejs-service:${{ github.sha }}
           build-args: |
             GITHUB_SHA=$GITHUB_SHA
             GITHUB_REF=$GITHUB_REF

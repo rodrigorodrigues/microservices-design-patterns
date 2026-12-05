@@ -1,0 +1,212 @@
+# Traefik dashboard (/traefik) login: authentication-service session check plus ROLE_ADMIN (via the Istio gateway).
+#
+# Traefik ForwardAuth -> this nginx (njs) adapter -> authentication-service /api/authenticatedUser.
+# authenticatedUser accepts the browser's session cookie (or a Bearer token) and answers with the user's access token;
+# the adapter decodes that token's payload and allows the request only if its authorities claim (or, when the token
+# has none, its scopes claim) has ROLE_ADMIN.
+# The token is the one authentication-service just returned over the cluster network, never the client's own header,
+# so its signature does not need checking here. Anything else gets 401 JSON.
+# The token is cached for 5 minutes per session cookie / Bearer header (auth_cache below), so the dashboards' frequent
+# requests don't each call authenticatedUser; expiry and ROLE_ADMIN are still checked on every request, and a logout
+# takes up to 5 minutes to reach the dashboards.
+# Allowed requests get the access token back in an Authorization header. admin-login ignores it; admin-login-grafana
+# (authResponseHeaders) passes it on to Grafana, whose auth.jwt login reads that header, so admins are signed in to
+# Grafana without its login page.
+#
+# Rollback: put basic auth back on both dashboard routes:
+#   kubectl -n kube-system patch ingressroute traefik-new-dashboard --type=json \
+#     -p '[{"op":"replace","path":"/spec/routes/0/middlewares","value":[{"name":"traefik-dashboard-auth"}]}]'
+#   (same for traefik-dashboard)
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: traefik-admin-auth, namespace: kube-system }
+data:
+  admin_auth.js: |
+    import crypto from 'crypto';
+
+    function deny(r, message) {
+      r.headersOut['Content-Type'] = 'application/json';
+      r.return(401, JSON.stringify({ status: 401, error: 'UNAUTHORIZED', message: message }));
+    }
+
+    function accessToken(reply) {
+      var header = reply.headersOut['Authorization'] || '';
+      if (/^Bearer\s+/i.test(header)) {
+        return header.replace(/^Bearer\s+/i, '');
+      }
+      try {
+        return JSON.parse(reply.responseBuffer ? reply.responseBuffer.toString() : '').tokenValue || '';
+      } catch (e) {
+        return '';
+      }
+    }
+
+    // The authorities claim, or the scopes claim for tokens that carry no authorities claim.
+    function authorities(claims) {
+      var value = claims.authorities != null ? claims.authorities : claims.scopes;
+      if (Array.isArray(value)) {
+        return value;
+      }
+      return String(value || '').split(/[\s,]+/).filter(function (a) { return a; });
+    }
+
+    function decode(token) {
+      var parts = (token || '').split('.');
+      if (parts.length !== 3) {
+        return null;
+      }
+      try {
+        return JSON.parse(Buffer.from(parts[1], 'base64url').toString());
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function expired(claims) {
+      return claims.exp && claims.exp * 1000 < Date.now();
+    }
+
+    // Cache key: hash of the session cookie and Bearer header, so raw session ids are never kept.
+    function cacheKey(r) {
+      var credentials = (r.variables.cookie_SESSIONID || '') + '|' + (r.headersIn['Authorization'] || '');
+      return credentials === '|' ? null : crypto.createHash('sha256').update(credentials).digest('hex');
+    }
+
+    // The caller's access token and its claims: from the cache, or from authentication-service (then cached).
+    // A cached token that has expired is dropped and looked up again, in case the session got a refreshed token.
+    async function lookup(r) {
+      var key = cacheKey(r);
+      if (key === null) {
+        return null;
+      }
+      var cache = ngx.shared.auth_cache;
+      var token = cache.get(key);
+      var claims = decode(token);
+      if (claims && !expired(claims)) {
+        return { token: token, claims: claims };
+      }
+      cache.delete(key);
+      var reply = await r.subrequest('/_authenticated_user', { method: 'GET' });
+      if (reply.status !== 200) {
+        return null;
+      }
+      token = accessToken(reply);
+      claims = decode(token);
+      if (!claims) {
+        return null;
+      }
+      cache.set(key, token);
+      return { token: token, claims: claims };
+    }
+
+    async function check(r) {
+      var found = await lookup(r);
+      if (!found) {
+        return deny(r, 'Login required.');
+      }
+      var claims = found.claims;
+      if (expired(claims)) {
+        return deny(r, 'Access token expired, please log in again.');
+      }
+      if (authorities(claims).indexOf('ROLE_ADMIN') === -1) {
+        r.log('traefik dashboard denied for ' + claims.sub + ': no ROLE_ADMIN');
+        return deny(r, 'ROLE_ADMIN is required.');
+      }
+      r.headersOut['Authorization'] = 'Bearer ' + found.token;
+      r.return(200);
+    }
+
+    export default { check };
+  default.conf: |
+    js_import admin_auth from /etc/nginx/njs/admin_auth.js;
+    js_shared_dict_zone zone=auth_cache:1m timeout=300s evict;
+    upstream authentication_service {
+      # Through the Istio gateway (mTLS into authentication-service), like the browser; Host is spendingbetter.com.
+      server edge-istio.istio-ingress.svc.cluster.local:80;
+    }
+    server {
+      listen 8080;
+      location = /healthz { access_log off; return 200 "ok\n"; }
+      location / {
+        js_content admin_auth.check;
+      }
+      location = /_authenticated_user {
+        internal;
+        proxy_pass http://authentication_service/api/authenticatedUser;
+        # authentication-service's Istio sidecar rejects nginx's default HTTP/1.0 with 426 Upgrade Required.
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Host spendingbetter.com;
+        proxy_set_header Cookie $http_cookie;
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_connect_timeout 3s;
+        proxy_read_timeout 10s;
+        # authenticatedUser's body is small (the token response); keep it in memory for njs.
+        subrequest_output_buffer_size 64k;
+      }
+    }
+  nginx.conf: |
+    load_module modules/ngx_http_js_module.so;
+    worker_processes 1;
+    events { worker_connections 256; }
+    http {
+      access_log /dev/stdout;
+      error_log /dev/stderr info;
+      include /etc/nginx/conf.d/*.conf;
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: traefik-admin-auth, namespace: kube-system, labels: { app: traefik-admin-auth } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: traefik-admin-auth } }
+  template:
+    metadata: { labels: { app: traefik-admin-auth } }
+    spec:
+      affinity:
+        nodeAffinity:   # node5 runs from a USB flash drive
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions: [{ key: kubernetes.io/hostname, operator: NotIn, values: [node5] }]
+      containers:
+        - name: nginx
+          image: nginx:1.27-alpine
+          ports: [{ containerPort: 8080 }]
+          readinessProbe: { httpGet: { path: /healthz, port: 8080 }, periodSeconds: 5 }
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 200m, memory: 64Mi }
+          volumeMounts:
+            - { name: conf, mountPath: /etc/nginx/nginx.conf, subPath: nginx.conf }
+            - { name: conf, mountPath: /etc/nginx/conf.d/default.conf, subPath: default.conf }
+            - { name: conf, mountPath: /etc/nginx/njs/admin_auth.js, subPath: admin_auth.js }
+      volumes: [{ name: conf, configMap: { name: traefik-admin-auth } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: traefik-admin-auth, namespace: kube-system }
+spec:
+  selector: { app: traefik-admin-auth }
+  ports: [{ port: 8080, targetPort: 8080 }]
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: { name: admin-login, namespace: kube-system }
+spec:
+  forwardAuth:
+    address: http://traefik-admin-auth.kube-system.svc.cluster.local:8080/
+    authRequestHeaders: ["Cookie", "Authorization"]
+---
+# Same check for Grafana, also passing the access token on so Grafana's JWT login signs the admin in.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata: { name: admin-login-grafana, namespace: kube-system }
+spec:
+  forwardAuth:
+    address: http://traefik-admin-auth.kube-system.svc.cluster.local:8080/
+    authRequestHeaders: ["Cookie", "Authorization"]
+    authResponseHeaders: ["Authorization"]

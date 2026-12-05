@@ -1,0 +1,178 @@
+#---
+#apiVersion: v1
+#kind: PersistentVolumeClaim
+#metadata:
+#  name: local-path-pvc
+#  namespace: default
+#spec:
+#  accessModes:
+#    - ReadWriteOnce
+#  storageClassName: local-path
+#  resources:
+#    requests:
+#      storage: 30Gi
+#---
+#apiVersion: v1
+#kind: PersistentVolume
+#metadata:
+#  name: homevideo-volume
+#  labels:
+#    app: homevideo-service
+#spec:
+#  storageClassName: manual
+#  capacity:
+#    storage: 30Gi
+#  accessModes:
+#    - ReadWriteMany
+#  hostPath:
+#    path: /data/home-video
+#---
+#apiVersion: v1
+#kind: PersistentVolumeClaim
+#metadata:
+#  name: homevideo-volume-claim
+#  labels:
+#    app: homevideo-service
+#spec:
+#  storageClassName: manual
+#  accessModes:
+#    - ReadWriteMany
+#  resources:
+#    requests:
+#      storage: 30Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: homevideo-service
+  annotations:
+    cloud.google.com/app-protocols: '{"https-port":"HTTPS","http-port":"HTTP"}'
+  labels:
+    app: homevideo-service
+spec:
+  ports:
+    - name: https-port
+      port: 8443
+    - name: http-port
+      port: 3005
+  selector:
+    app: homevideo-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: homevideo-service
+spec:
+  selector:
+    matchLabels:
+      app: homevideo-service
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: homevideo-service
+        version: v1
+    spec:
+      volumes:
+#        - name: homevideo-data
+#          persistentVolumeClaim:
+#            claimName: homevideo-volume-claim
+#        - name: volv
+#          persistentVolumeClaim:
+#            claimName: local-path-pvc              
+        - name: shared-data
+          persistentVolumeClaim:
+            claimName: nextcloud-nextcloud              
+      containers:
+        - name: homevideo-service
+          volumeMounts:
+#            - mountPath: /data/home-video
+#              name: homevideo-data
+#            - name: volv
+#              mountPath: /var/snap/nextcloud/common/nextcloud/data
+            - name: shared-data
+              mountPath: /data
+              subPath: data
+          image: fielcapao/home-video-service:latest
+          resources:
+            requests:
+              memory: "256Mi"
+#              cpu: "30m"
+            limits:
+              memory: "512Mi"
+#              cpu: "30m"
+          env:
+            - name: SERVER_PORT
+              value: "3005"
+            - name: SERVER_PROTOCOL
+              value: http
+            - name: VIDEO_PATH
+              value: /data
+            - name: VIDEO_PATH_LOCAL
+              value: /data
+            - name: MOVIES_DIR
+              value: files/Movies
+            - name: SERIES_DIR
+              value: files/Series
+            - name: NODE_ENV
+              value: production
+            - name: DEBUG
+              value: jwt,redis,web
+            - name: JWKS_URL
+              value: http://authentication-service:9999/oauth2/jwks                
+            - name: JWKS_VALIDATION
+              value: "true"
+            - name: SSO_REDIS_ENABLED
+              value: "true"
+            - name: REDIS_HOST
+              value: redis
+            - name: REDIS_PASSWORD
+              value: "<REDACTED>"
+            - name: SESSION_COOKIE_NAME
+              value: SESSIONID
+            - name: NEXTCLOUD_SESSION_PREFIX
+              value: "PHPREDIS_SESSION:"                
+            - name: USE_SPRING_SESSION
+              value: "true"                
+            - name: LOGIN_SECOND_RETRY
+              value: "true"
+            - name: MULTI_USER_ENABLED
+              value: "true"                
+            - name: LOGIN_SECOND_RETRY_URL
+              value: http://authentication-service:9999/api/authenticate
+            - name: PUBLIC_URL
+              value: /home-video
+            - name: FILE_WATCHER_ENABLED
+              value: "true"
+            - name: LOGIN_SECOND_RETRY_CSRF_URL
+              value: http://authentication-service:9999/api/csrf
+            - name: OAUTH2_GOOGLE_URL
+              value: "<REDACTED>"
+            - name: NEXTCLOUD_SYNC_ENABLED
+              value: "false"
+            - name: NEXTCLOUD_SYNC_EXISTING
+              value: "false"
+            - name: NEXTCLOUD_DATA_PATH
+              value: /var/snap/nextcloud/common/nextcloud/data
+            - name: NEXTCLOUD_AUTH_ENABLED
+              value: "true"                
+            - name: NEXTCLOUD_URL
+              value: https://spendingbetter.com/nextcloud
+            - name: SERVER_URL
+              value: https://spendingbetter.com/nextcloud                
+          ports:
+            - containerPort: 3005
+          livenessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /health
+              port: 3005
+            initialDelaySeconds: 1000
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /health
+              port: 3005
+            initialDelaySeconds: 1000
+            periodSeconds: 5

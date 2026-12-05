@@ -1,0 +1,26 @@
+ollama:
+  gpu:
+    # -- Enable GPU integration
+    enabled: false
+    
+    # -- GPU type: 'nvidia' or 'amd'
+    type: 'nvidia'
+    
+    # -- Specify the number of GPU to 2
+    number: 2
+   
+  # -- List of models to pull at container startup
+  models: 
+    #- mistral
+    - llama2
+
+ingress:
+  className: "traefik"
+    #annotations:
+    #kubernetes.io/ingress.class: "traefik"
+  enabled: true
+  hosts:
+    - host: spendingbetter.com
+      paths:
+        - path: /ollama
+          pathType: Prefix      

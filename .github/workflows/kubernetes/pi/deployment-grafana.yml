@@ -1,0 +1,164 @@
+kind: ConfigMap
+apiVersion: v1
+metadata:
+  name: grafana-config
+data:
+  datasource.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        access: server
+        url: http://prometheus:9090/prometheus
+        version: 1
+        editable: true
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: grafana-persistent-storage
+  labels:
+    vol: grafana-storage
+spec:
+  accessModes:
+    - ReadWriteOnce
+      #volumeMode: Filesystem
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  labels:
+    app: grafana
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: grafana
+  template:
+    metadata:
+      labels:
+        app: grafana
+    spec:
+      securityContext:
+          runAsUser: 0
+          fsGroup: 472            
+      containers:
+        - name: grafana
+          image: grafana/grafana
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "50m"
+            limits:
+              memory: "512Mi"
+              cpu: "100m"
+          volumeMounts:
+                  #- name: grafana-datasource
+                  #mountPath: "/etc/grafana/provisioning/datasources"
+                  #readOnly: true
+            - name: spendingbetter-crt
+              mountPath: "/etc/crt"
+              readOnly: true
+            - name: spendingbetter-key
+              mountPath: "/etc/ssl_certs_key"
+              readOnly: true
+            - name: jwks
+              mountPath: "/etc/jwks"
+              readOnly: true
+            - name: grafana-persistent-storage
+              mountPath: /var/lib/grafana/
+            - name: grafana-script
+              mountPath: /etc/grafana/provisioning/datasources/datasource.yaml
+              subPath: datasource.yaml              
+          env:
+            - name: GF_AUTH_ANONYMOUS_ENABLED
+              value: "true"
+            - name: GF_AUTH_ANONYMOUS_ORG_ROLE
+              value: "<REDACTED>"
+            - name: GF_SECURITY_ADMIN_USER
+              value: "<REDACTED>"
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              value: "<REDACTED>"
+            - name: GF_SERVER_DOMAIN
+              value: spendingbetter.com
+            - name: GF_SERVER_ROOT_URL
+              value: https://spendingbetter.com/grafana
+#            - name: GF_SERVER_PROTOCOL
+#              value: https
+            - name: GF_SERVER_SERVE_FROM_SUB_PATH
+              value: "true"
+            - name: GF_AUTH_JWT_ENABLED
+              value: "true"              
+            - name: GF_AUTH_JWT_HEADER_NAME
+              value: Authorization
+            - name: GF_AUTH_JWT_USERNAME_CLAIM
+              value: sub
+            - name: GF_AUTH_JWT_EMAIL_CLAIM
+              value: user_name
+            - name: GF_AUTH_JWT_URL_LOGIN
+              value: https://spendingbetter.com/login
+            - name: GF_AUTH_JWT_ROLE_ATTRIBUTE_PATH
+              value: contains(authorities[*], 'ROLE_ADMIN') && 'Admin' || contains(authorities[*], 'editor') && 'Editor' || 'Viewer'
+              #- name: GF_AUTH_GENERIC_OAUTH_ENABLED
+              #value: "false"
+              #- name: GF_AUTH_GENERIC_OAUTH_SCOPES
+              #value: "<REDACTED>"
+              #- name: GF_AUTH_GENERIC_OAUTH_ALLOW_SIGN_UP
+              #value: "<REDACTED>"
+              #- name: GF_AUTH_GENERIC_OAUTH_CLIENT_ID
+              #value: "<REDACTED>"
+              #- name: GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET
+              #value: "<REDACTED>"
+              #- name: GF_AUTH_GENERIC_OAUTH_AUTH_URL
+              #value: "<REDACTED>"
+              #- name: GF_AUTH_GENERIC_OAUTH_TOKEN_URL
+              #value: "<REDACTED>"
+              #- name: GF_AUTH_GENERIC_OAUTH_API_URL
+              #value: "<REDACTED>"
+            - name: GF_SERVER_CERT_FILE
+              value: /etc/crt/www.spendingbetter.com.crt
+            - name: GF_SERVER_CERT_KEY
+              value: "<REDACTED>"
+            - name: GF_AUTH_JWT_JWK_SET_FILE
+              value: /etc/jwks/jwks.json
+          ports:
+            - containerPort: 3000
+      volumes:
+              #- name: grafana-datasource
+              #configMap:
+              #name: grafana-datasource
+              #items:
+              #- key: grafana-datasource.yaml
+              #  path: datasource.yaml
+        - name: spendingbetter-crt
+          secret:
+            secretName: spendingbetter-crt
+        - name: spendingbetter-key
+          secret:
+            secretName: spendingbetter-key
+        - name: jwks
+          secret:
+            secretName: jwks
+        - name: grafana-persistent-storage
+          persistentVolumeClaim:
+            claimName: grafana-persistent-storage
+        - name: grafana-script
+          configMap:
+            name: grafana-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  labels:
+    app: grafana
+spec:
+  ports:
+    - port: 3000
+  selector:
+    app: grafana

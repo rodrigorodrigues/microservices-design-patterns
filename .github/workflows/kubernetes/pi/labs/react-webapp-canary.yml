@@ -1,0 +1,110 @@
+# Canary release of react-webapp at the edge (Traefik), for real browser traffic.
+#
+#   stable  version: v3  Service react-webapp     (deployment-react-webapp.yml, 2 pods)
+#   canary  version: v4  Service react-webapp-v4  (this file, 1 pod)
+#
+# Traefik, not Istio: browsers reach react-webapp through Traefik, which has no sidecar, so Istio VirtualService
+# weights would never apply. A TraefikService splits /react-webapp between the two Services, and a sticky cookie keeps
+# each browser on the version it first got: a single-page app breaks if index.html comes from one build and its
+# JavaScript chunks from another.
+#
+# v4 runs the same image as v3 (CI only publishes :latest), with one visible difference: its nginx adds an
+# X-App-Version: v4 response header. For a real release, give each build its own image tag and put the new tag here.
+#
+# Testers opt in to v4 with the request header X-Canary: true, or the cookie canary=always.
+# Promote: change the weights below (50/50, then 0/100), then roll v4's image into the stable deployment.
+# Roll back: kubectl delete -f ~/k8s-files/react-webapp-canary.yml   (/react-webapp falls back to the shared Ingress, v3)
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: react-webapp-v4-nginx, namespace: default }
+data:
+  # The image's /etc/nginx/conf.d/default.conf, plus the version header.
+  default.conf: |
+    server {
+        listen       3003;
+        server_name  localhost;
+        error_log  /var/log/nginx/error.log warn;
+
+        location /react-webapp {
+            add_header X-App-Version "v4" always;
+            alias   /usr/share/nginx/html;
+            try_files $uri $uri/ /react-webapp/index.html;
+        }
+
+        error_page   500 502 503 504  /50x.html;
+        location = /50x.html {
+            root   /usr/share/nginx/html;
+        }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: react-webapp-v4, namespace: default }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: react-webapp, version: v4 }
+  template:
+    metadata:
+      labels: { app: react-webapp, version: v4 }
+    spec:
+      serviceAccountName: default
+      affinity:
+        nodeAffinity:   # node5 runs from a USB flash drive, node4 is short on memory
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions: [{ key: kubernetes.io/hostname, operator: NotIn, values: [node4, node5] }]
+      containers:
+        - name: react-webapp
+          image: fielcapao/microservices-design-patterns-react-webapp-service:latest
+          resources:
+            requests: { memory: 128Mi, cpu: 50m }
+            limits: { memory: 256Mi, cpu: 200m }
+          env:
+            - { name: PORT, value: "3003" }
+            - { name: DEBUG, value: "false" }
+          ports: [{ containerPort: 3003 }]
+          readinessProbe: { httpGet: { path: /react-webapp/, port: 3003 }, periodSeconds: 5 }
+          volumeMounts:
+            - { name: nginx, mountPath: /etc/nginx/conf.d/default.conf, subPath: default.conf }
+      volumes: [{ name: nginx, configMap: { name: react-webapp-v4-nginx } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: react-webapp-v4, namespace: default, labels: { app: react-webapp } }
+spec:
+  selector: { app: react-webapp, version: v4 }
+  ports: [{ name: http, port: 3003 }]
+---
+apiVersion: traefik.io/v1alpha1
+kind: TraefikService
+metadata: { name: react-webapp-canary, namespace: default }
+spec:
+  weighted:
+    services:
+      - { name: react-webapp, port: 3003, weight: 90 }      # stable v3
+      - { name: react-webapp-v4, port: 3003, weight: 10 }   # canary v4
+    sticky:
+      cookie: { name: react_webapp_release, secure: true, httpOnly: true, sameSite: lax }
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: react-webapp-canary
+  namespace: default
+  annotations: { kubernetes.io/ingress.class: traefik }   # this Traefik only loads IngressRoutes with this class
+spec:
+  entryPoints: [websecure]
+  tls: { secretName: ingress-tls-cert }
+  routes:
+    # Testers: always the canary. Traefik here runs --core.defaultRuleSyntax=v2, hence Headers/HeadersRegexp
+    # (v3 syntax calls them Header/HeaderRegexp).
+    - kind: Rule
+      match: Host(`spendingbetter.com`) && PathPrefix(`/react-webapp`) && (Headers(`X-Canary`, `true`) || HeadersRegexp(`Cookie`, `(^|;\s*)canary=always(;|$)`))
+      priority: 1100
+      services: [{ kind: Service, name: react-webapp-v4, port: 3003 }]
+    # Everyone else: weighted split, sticky per browser. Higher priority than the shared Ingress.
+    - kind: Rule
+      match: Host(`spendingbetter.com`) && PathPrefix(`/react-webapp`)
+      priority: 1000
+      services: [{ kind: TraefikService, name: react-webapp-canary }]

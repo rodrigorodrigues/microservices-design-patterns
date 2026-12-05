@@ -1,0 +1,105 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: go-service
+  annotations:
+    cloud.google.com/app-protocols: '{"https-port":"HTTPS","http-port":"HTTP"}'
+  labels:
+    app: go-service
+spec:
+  ports:
+    - name: https-port
+      port: 8443
+    - name: http-port
+      port: 3006
+  selector:
+    app: go-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: go-service
+  labels:
+    app: go-service
+spec:
+        #  hostAliases:
+        #  - ip: "10.152.183.10"
+        #    hostnames:
+        #    - "serverlessinstance0.vhszn.mongodb.net"
+  selector:
+    matchLabels:
+      app: go-service
+  replicas: 1
+  template:
+    metadata:
+      annotations:
+        proxy.istio.io/config: '{"proxyStatsMatcher":{"inclusionRegexps":[".*rbac.*"]}}'   # keep Envoy RBAC stats (dry-run policies)
+      labels:
+        app: go-service
+        version: v2
+    spec:
+      affinity:
+        nodeAffinity:   # node1 is small (1.8 GB) and node4 is short on memory
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions: [{ key: kubernetes.io/hostname, operator: NotIn, values: [node1, node4] }]
+      serviceAccountName: go-service   # own mesh identity (Istio AuthorizationPolicies)
+      containers:
+        - name: go-service
+          image: fielcapao/microservices-design-patterns-go-service:latest #192.168.0.200:5000/go-service
+          resources:
+            requests:
+              memory: "256Mi"
+              #cpu: "50m"
+            limits:
+              memory: "512Mi"
+              #cpu: "100m"
+          volumeMounts:
+            - name: spendingbetter-pub-key-new
+              mountPath: "/etc/ssl_certs_pub"
+              readOnly: true
+          env:
+            - name: SERVER_PORT
+              value: "3006"
+            - name: SPRING_PROFILES_ACTIVE
+              value: prod,kubernetes
+            - name: MONGODB_URI
+              value: "<REDACTED>"
+            - name: MONGODB_DATABASE
+              value: test
+            - name: JWT_PUBLIC_KEY
+              value: "<REDACTED>"
+            - name: JAEGER_AGENT_HOST
+              value: jaeger-collector.istio-system.svc.cluster.local
+            - name: CALL_TASK_API
+              value: "true"
+            - name: TASKS_API_URL   # in-mesh call (mTLS, Istio canary in istio-kotlin-canary.yml) instead of the image default https://spendingbetter.com/api/tasks
+              value: http://kotlin-service.default.svc.cluster.local:9092/api/tasks
+          ports:
+            - containerPort: 3006
+          # Starts in seconds: a startupProbe instead of initialDelaySeconds: 1000 (which made every restart take ~17 min).
+          startupProbe:
+            httpGet:
+              scheme: HTTP
+              path: /actuator/health
+              port: 3006
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /actuator/health
+              port: 3006
+            periodSeconds: 10
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /actuator/health
+              port: 3006
+            periodSeconds: 5
+            timeoutSeconds: 3
+      volumes:
+        - name: spendingbetter-pub-key-new
+          secret:
+            secretName: spendingbetter-pub-key-new

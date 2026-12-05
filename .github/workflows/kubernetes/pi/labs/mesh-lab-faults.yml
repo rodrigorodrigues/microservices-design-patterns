@@ -1,0 +1,17 @@
+# Exercise 3: fault injection on the non-tester route: 50% of requests delayed 2s, 20% answered 503 by the caller sidecar.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata: { name: whoami, namespace: mesh-lab }
+spec:
+  hosts: [whoami]
+  http:
+    - name: testers
+      match: [{ headers: { x-canary: { exact: "true" } } }]
+      route: [{ destination: { host: whoami, subset: v2 } }]
+    - name: everyone-else
+      fault:
+        delay: { percentage: { value: 50 }, fixedDelay: 2s }
+        abort: { percentage: { value: 20 }, httpStatus: 503 }
+      route:
+        - { destination: { host: whoami, subset: v1 }, weight: 90 }
+        - { destination: { host: whoami, subset: v2 }, weight: 10 }

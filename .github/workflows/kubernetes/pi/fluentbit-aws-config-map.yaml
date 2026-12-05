@@ -1,0 +1,111 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fluent-bit
+  namespace: default
+  labels:
+    app: fluent-bit
+data:
+  fluent-bit.conf: |
+    [SERVICE]
+        Parsers_File parsers.conf
+
+    @INCLUDE input-*.conf
+    @INCLUDE output-*.conf
+
+    @INCLUDE filters.conf
+  
+  parsers.conf: |
+    [PARSER]
+        Name        s3_logs
+        Format      json
+        Time_Key    requestReceivedTimestamp
+        Time_Format %Y-%m-%dT%H:%M:%S.%LZ
+        Time_Keep   On
+    
+    [PARSER]
+        Name        kubernetes-tag
+        Format      regex
+        Regex       (?<namespace_name>.+)\.(?<pod_name>.+)\.(?<container_name>.+)
+
+    # containerd's own log format (what /var/log/containers/*.log actually
+    # contains: {"log":"...","stream":"stdout","time":"..."}) - s3_logs above
+    # was written for a different, CloudTrail-shaped JSON source and expects
+    # a requestReceivedTimestamp field that doesn't exist here, so applying
+    # it just silently fell back to ingestion time instead of the real log
+    # timestamp.
+    [PARSER]
+        Name        containerd
+        Format      json
+        Time_Key    time
+        Time_Format %Y-%m-%dT%H:%M:%S.%L%z
+        Time_Keep   On
+
+
+  input-s3logs.conf: |
+    [INPUT]
+        Name              tail
+        Tag               kube.<namespace_name>.<pod_name>.<container_name>
+        Tag_Regex         (?<pod_name>[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*)_(?<namespace_name>[^_]+)_(?<container_name>.+)-
+        # Scoped to default namespace only (drops kube-system/istio-system -
+        # coredns, traefik, istiod, kiali, grafana, prometheus,
+        # metrics-server, etc. - before they even reach the kubernetes
+        # filter below). The actual "only my own services" allowlist is
+        # done downstream in filters.conf via the app= label, not here -
+        # redis/mysql/postgres/pgvector/pgadmin also live in default and
+        # also carry an app= label, so a path/name pattern can't tell them
+        # apart from real services the way the label's actual value can.
+        Path              /var/log/containers/*_default_*.log
+        Exclude_Path      /var/log/containers/*_fluentbit2S3_*.log
+        Parser            containerd
+        DB                /var/log/flb_kube.db
+        Mem_Buf_Limit     20MB
+        Skip_Long_Lines   On
+        Refresh_Interval  10
+
+
+  output-s3.conf: |
+    # S3 output removed (2026-09-13): bucket "fluentbit2S3" doesn't exist,
+    # so this was failing on every single chunk, for every pod, continuously
+    # - ~29% of this pod's own log volume was just NoSuchBucket retry noise,
+    # and the constant retries against a 5MB Mem_Buf_Limit were creating
+    # backpressure that delayed/dropped delivery to the loki output below
+    # for busier pods (daniel-newcount-service showed 0 lines in Loki
+    # despite the source file having fresh content). Re-add a real bucket
+    # here if S3 archiving is wanted again.
+    [OUTPUT]
+        Name       loki
+        Match      kube.*
+        Host       loki.default.svc.cluster.local
+        Port       3100
+        Labels     job=fluentbit, namespace=$kubernetes['namespace_name'], pod=$kubernetes['pod_name'], container=$kubernetes['container_name']
+        Line_Format json
+        Remove_Keys kubernetes
+
+  filters.conf: |
+    [FILTER]
+        Name                kubernetes
+        Match               kube.*
+        Kube_URL            https://kubernetes.default.svc:443
+        Kube_CA_File        /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        Kube_Token_File     /var/run/secrets/kubernetes.io/serviceaccount/token
+        Kube_Tag_Prefix     kube.
+        Merge_Log           On
+        Merge_Log_Key       log_processed
+        K8S-Logging.Parser  On
+        K8S-Logging.Exclude On
+        Regex_Parser        kubernetes-tag
+        Labels              On
+        Annotations         Off
+
+    # Allowlist by the app= label every real service carries, not by pod
+    # name/path pattern - redis, mysql, postgres, pgvector, pgadmin,
+    # fluent-bit, and opentelemetry-collector all also have an app= label
+    # (K8s convention isn't unique to "our" services), so this list of
+    # label *values* is still the actual source of truth for "my own
+    # pods", same as before - just matched via real K8s metadata now
+    # instead of parsing it back out of a filename.
+    [FILTER]
+        Name    grep
+        Match   kube.*
+        Regex   $kubernetes['labels']['app'] ^(go-service|kotlin-service|rust-service|python-service|daniel-newcount-service|react-webapp|authentication-service|user-service)$

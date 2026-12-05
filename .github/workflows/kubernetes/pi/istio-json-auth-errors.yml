@@ -1,0 +1,34 @@
+# JSON bodies for the 401/403 replies Envoy itself generates for the mesh JWT / authorization rules
+# (istio-jwt-*.yml), e.g. {"status":401,"error":"jwt_authn_access_denied{Jwt_is_expired}","message":"Jwt is expired"}.
+# Envoy's default body is plain text, but the React pages parse every error response as JSON and look at "status".
+# Only Envoy's own (local) replies are rewritten; responses from the applications are not touched.
+#
+# Remove: kubectl -n default delete envoyfilter json-auth-errors
+apiVersion: networking.istio.io/v1alpha3
+kind: EnvoyFilter
+metadata: { name: json-auth-errors, namespace: default }
+spec:
+  configPatches:
+    - applyTo: NETWORK_FILTER
+      match:
+        context: SIDECAR_INBOUND
+        listener:
+          filterChain:
+            filter: { name: envoy.filters.network.http_connection_manager }
+      patch:
+        operation: MERGE
+        value:
+          typed_config:
+            "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+            local_reply_config:
+              mappers:
+                - filter:
+                    or_filter:
+                      filters:
+                        - status_code_filter: { comparison: { op: EQ, value: { default_value: 401, runtime_key: json_auth_errors_401 } } }
+                        - status_code_filter: { comparison: { op: EQ, value: { default_value: 403, runtime_key: json_auth_errors_403 } } }
+                  body_format_override:
+                    json_format:
+                      status: "%RESPONSE_CODE%"
+                      error: "%RESPONSE_CODE_DETAILS%"
+                      message: "%LOCAL_REPLY_BODY%"

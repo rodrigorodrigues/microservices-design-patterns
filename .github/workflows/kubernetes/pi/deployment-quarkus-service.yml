@@ -1,0 +1,136 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: quarkus-service
+  annotations:
+    cloud.google.com/app-protocols: '{"https-port":"HTTPS","http-port":"HTTP"}'
+  labels:
+    app: quarkus-service
+    spring-boot: "true"
+spec:
+  ports:
+    - name: https-port
+      port: 8443
+    - name: http-port
+      port: 8085
+  selector:
+    app: quarkus-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: quarkus-service
+spec:
+  selector:
+    matchLabels:
+      app: quarkus-service
+  replicas: 1
+  template:
+    metadata:
+      annotations:
+        proxy.istio.io/config: '{"proxyStatsMatcher":{"inclusionRegexps":[".*rbac.*"]}}'   # keep Envoy RBAC stats (dry-run policies)
+      labels:
+        app: quarkus-service
+        version: v1
+    spec:
+      # Node placement (2026-11-24): keep JVMs off node1 (1.8 GB) and image pulls off node5 (flash).
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: NotIn
+                values:
+                - node1
+                - node4
+                - node5
+      serviceAccountName: quarkus-service   # own mesh identity (Istio AuthorizationPolicies)
+      containers:
+        - name: quarkus-service
+          image: fielcapao/microservices-design-patterns-quarkus-service:latest
+          resources:
+            requests:
+              memory: "256Mi"
+            limits:
+              memory: "512Mi"
+          env:
+            - name: JWKS_URL   # JWKS: Spring Authorization Server /oauth2/jwks
+              value: https://spendingbetter.com/oauth2/jwks
+            - name: JAVA_OPTS
+              value: -Xms256m -Xmx512m
+            - name: QUARKUS_HTTP_PORT
+              value: "8085"
+            - name: QUARKUS_PROFILES
+              value: prod
+            - name: MONGODB_URI
+              value: "<REDACTED>"
+            - name: MONGODB_DATABASE
+              value: test
+            - name: MONGODB_MIN_POOL_SIZE
+              value: "2"
+            - name: MONGODB_MAX_POOL_SIZE
+              value: "5"
+            - name: SPRING_CLOUD_CONSUL_ENABLED
+              value: "false"
+            - name: OPENTRACING_JAEGER_ENABLED
+              value: "false"
+            - name: SPRING_CLOUD_KUBERNETES_CONFIG_NAMESPACE
+              value: "default"
+              #- name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+              #value: "*"
+              #- name: MP_JWT_VERIFY_PUBLICKEY_LOCATION #JWKS_URL
+              #value: "<REDACTED>"
+              #- name: SERVER_SSL_KEY_STORE_PASSWORD
+              #value: "<REDACTED>"
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: secrets
+              #    key: KEYSTORE_PASSWORD
+              #- name: SERVER_SSL_KEY_PASSWORD
+              #value: "<REDACTED>"
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: secrets
+              #    key: KEYSTORE_PASSWORD
+              #- name: SERVER_SSL_KEY_ALIAS
+              #value: "<REDACTED>"
+            - name: QUARKUS_LOG_LEVEL_ROOT
+              value: INFO
+            - name: LOG_LEVEL_ROOT
+              value: INFO
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: secrets
+              #    key: KEYSTORE_PASSWORD
+            - name: QUARKUS_METRICS_PATH
+              value: /actuator/metrics        
+            - name: OPEN_TELEMETRY
+              value: http://otel-collector:4317
+          ports:
+            - containerPort: 8085
+          # Startup budget 400s; replaces initialDelaySeconds on the probes below,
+          # which made every restart take ~17 min to become ready.
+          startupProbe:
+            httpGet:
+              scheme: HTTP
+              path: /actuator/health/ready
+              port: 8085
+            periodSeconds: 10
+            failureThreshold: 40
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /actuator/health/live
+              port: 8085
+            periodSeconds: 10
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /actuator/health/ready
+              port: 8085
+            periodSeconds: 5            
+
+            timeoutSeconds: 3

@@ -1,0 +1,156 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-service
+  annotations:
+    cloud.google.com/app-protocols: '{"https-port":"HTTPS","http-port":"HTTP"}'
+  labels:
+    app: edge-service
+    spring-boot: "true"
+spec:
+  ports:
+    - name: https-port
+      port: 8443
+    - name: http-port
+      port: 8080
+  selector:
+    app: edge-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge-service
+spec:
+  selector:
+    matchLabels:
+      app: edge-service
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: edge-service
+        version: v1
+    spec:
+      containers:
+        - name: edge-service
+          image: fielcapao/microservices-design-patterns-edge-server:latest
+          #          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              memory: "256Mi"
+            limits:
+              memory: "512Mi"
+          volumeMounts:
+            - name: spendingbetter-jks
+              mountPath: "/etc/ssl_certs"
+              readOnly: true              
+          env:
+            - name: JAVA_OPTS
+              value: -Xms256m -Xmx512m
+            - name: SERVER_PORT
+              value: "9999"
+            - name: SPRING_PROFILES_ACTIVE
+              value: auth,prod
+            - name: SPRING_DATA_MONGODB_URI
+              value: "<REDACTED>"
+            - name: SPRING_DATA_MONGODB_DATABASE
+              value: docker
+              #- name: SPRING_DATA_MONGODB_USERNAME
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: mongodb-secrets
+              #    key: MONGODB_USER
+              #- name: SPRING_DATA_MONGODB_PASSWORD
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: mongodb-secrets
+              #    key: MONGODB_PASSWORD
+              #- name: SPRING_DATA_MONGODB_PORT
+              #value: "27017"
+            - name: SPRING_REDIS_HOST
+              value: 192.168.1.46
+            - name: SPRING_CLOUD_CONSUL_ENABLED
+              value: "false"
+            - name: SPRING_CLOUD_KUBERNETES_CONFIG_NAMESPACE
+              value: "default"
+            - name: OPENTRACING_JAEGER_ENABLED
+              value: "false"
+            #- name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+            #  value: "*"
+              #- name: SERVER_SSL_KEY_STORE
+              #value: "<REDACTED>"
+              #- name: SERVER_SSL_KEY_STORE_PASSWORD
+              #value: "<REDACTED>"
+              #- name: SERVER_SSL_KEY_PASSWORD
+              #value: "<REDACTED>"
+              #- name: SERVER_SSL_KEY_STORE_PASSWORD
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: secrets
+              #    key: KEYSTORE_PASSWORD
+              #- name: SERVER_SSL_KEY_PASSWORD
+              #valueFrom:
+              #  secretKeyRef
+              #
+              #    name: secrets
+              #    key: KEYSTORE_PASSWORD
+              #- name: SERVER_SSL_KEY_ALIAS
+              #value: "<REDACTED>"
+
+            - name: KEYSTORE
+              value: "<REDACTED>"
+            - name: KEYSTORE_PASSWORD
+              value: "<REDACTED>"
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: secrets
+              #    key: KEYSTORE_PASSWORD
+              #- name: COM_MICROSERVICE_AUTHENTICATION_JWT_KEY_STORE_PASSWORD
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: secrets
+              #    key: KEYSTORE_PASSWORD
+              #value: "<REDACTED>"
+            - name: KEYSTORE_ALIAS
+              value: "<REDACTED>"
+            - name: LOGGING_LEVEL_COM_MICROSERVICE
+              value: debug
+            - name: MANAGEMENT_ENDPOINTS_WEB_CORS_ALLOW_CREDENTIALS
+              value: "<REDACTED>"
+            - name: SPRING_MAIN_ALLOW_CIRCULAR_REFERENCES
+              value: "true"
+            - name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI
+              value: https://spendingbetter.com/oauth2/jwks
+              #- name: SPRING_CONFIG_IMPORT
+              #value: optional:consul
+              #- name: LOGGING_LEVEL_ORG_SPRINGFRAMEWORK
+              #value: trace
+              # - name: LOGGING_LEVEL_COM_MONGODB
+              #value: debug
+              #- name: COM_MICROSERVICE_AUTHENTICATION_REDIS_ENABLED
+              #value: "false"
+              #- name: SPRING_SESSION_STORE_TYPE
+              #value: "none"
+            - name: SPRING_MAIN_WEB_APPLICATION_TYPE
+              value: "reactive"
+          ports:
+            - containerPort: 8080
+          livenessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /actuator/health/liveness
+              port: 8080
+            initialDelaySeconds: 1000
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /actuator/health/readiness
+              port: 8080
+            initialDelaySeconds: 1000
+            periodSeconds: 5              
+      volumes:
+        - name: spendingbetter-jks
+          secret:
+            secretName: spendingbetter-jks
+            

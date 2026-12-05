@@ -56,6 +56,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.web.csrf.CsrfToken;
@@ -117,9 +118,10 @@ public class AuthenticationServiceApplicationIntegrationTest {
     @BeforeEach
     void setup() {
         RSAPublicKey publicKey = (RSAPublicKey) keyPair.getPublic();
-        RSAKey key = new RSAKey.Builder(publicKey).build();
+        // Like /oauth2/jwks: published with the kid that tokens carry.
+        RSAKey key = new RSAKey.Builder(publicKey).keyID("test").build();
 
-        stubFor(WireMock.get(urlEqualTo("/.well-known/jwks.json"))
+        stubFor(WireMock.get(urlEqualTo("/oauth2/jwks"))
             .willReturn(aResponse()
                 .withStatus(200)
                 .withHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
@@ -315,6 +317,28 @@ public class AuthenticationServiceApplicationIntegrationTest {
     }
 
     @Test
+    @DisplayName("Test - After a form login, GET /api/authenticatedUser with only the session (no jwt) should return 200 - OK")
+    public void shouldKeepFormLoginInTheSession() throws Exception {
+        LinkedMultiValueMap<String, String> formData = new LinkedMultiValueMap<>();
+        formData.add("username", "master@gmail.com");
+        formData.add("password", "password123");
+
+        MvcResult login = mockMvc.perform(post("/api/authenticate")
+                .params(formData)
+                .with(csrf()))
+            .andExpect(status().isOk())
+            .andReturn();
+
+        // Like the React app on page load: only the session, no Authorization header
+        MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
+        assertThat(session).isNotNull();
+        mockMvc.perform(get("/api/authenticatedUser")
+                .session(session))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.tokenValue", is(notNullValue())));
+    }
+
+    @Test
     @DisplayName("Test - When Calling POST - /api/authenticatedUser should be authenticated and response 200 - OK")
     public void shouldWorkLoginAndLogout() throws Exception {
         LinkedMultiValueMap<String, String> formData = new LinkedMultiValueMap<>();
@@ -339,6 +363,8 @@ public class AuthenticationServiceApplicationIntegrationTest {
 
         assertThat(accessToken).isNotEmpty();
         assertThat(accessToken.get("tokenValue")).isNotNull();
+        // Same kid as the JWKS endpoint publishes, so clients that select keys by kid can verify the token.
+        assertThat(SignedJWT.parse(accessToken.get("tokenValue").toString()).getHeader().getKeyID()).isEqualTo("test");
 
         String authorization = "Bearer " + accessToken.get("tokenValue").toString();
         mockMvc.perform(get("/api/authenticatedUser")

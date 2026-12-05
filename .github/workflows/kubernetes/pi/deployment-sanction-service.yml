@@ -1,0 +1,170 @@
+#apiVersion: v1
+#kind: Service
+#metadata:
+#  name: sanction-service
+#  annotations:
+#    cloud.google.com/app-protocols: '{"https-port":"HTTPS","http-port":"HTTP"}'
+#  labels:
+#    app: sanction-service
+#spec:
+#  ports:
+#    - name: https-port
+#      port: 8443
+#    - name: http-port
+#      port: 8080
+#  selector:
+#    app: payment-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sanction-service
+  labels:
+    app: sanction-service
+spec:
+  selector:
+    matchLabels:
+      app: sanction-service
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: sanction-service
+        version: v1
+    spec:
+      containers:
+        - name: sanction-service
+          image: fielcapao/sanction-service-golang:latest #192.168.1.10:5000/payment-service-spring-boot
+#          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              memory: "128Mi"
+            limits:
+              memory: "256Mi"
+        #volumeMounts:
+        #    - name: spendingbetter-jks
+        #      mountPath: "/etc/ssl_certs"
+        #      readOnly: true
+        #    - name: spendingbetter-pub-key
+        #      mountPath: "/etc/ssl_certs_pub"
+        #      readOnly: true
+          env:
+            - name: KAFKA_URL
+              value: schema-registry-kafka-controller-headless.default.svc.cluster.local:9092
+            - name: KAFKA_BOOTSTRAP_SERVERS #SPRING_KAFKA_BOOTSTRAP_SERVERS
+              value: schema-registry-kafka-controller-headless.default.svc.cluster.local:9092
+            - name: SCHEMA_REGISTRY_URL
+              value: http://schema-registry-headless.default.svc.cluster.local:8081
+            - name: SERVER_PORT
+              value: "8080"
+            - name: SPRING_PROFILES_ACTIVE
+              value: prod,kafka,docker
+            - name: SPRING_R2DBC_URL
+              value: r2dbc:postgresql://pgvector:5432/vector_store #mongodb+srv://mongoadmin:<REDACTED>@serverlessinstance0.vhszn.mongodb.net/test?retryWrites=true&w=majority #mongodb+srv://mongoadmin:<REDACTED>@serverlessinstance0.vhszn.mongodb.net #mongodb://192.168.1.46:27017
+            - name: SPRING_R2DBC_USERNAME
+              value: ps_user
+              
+                #valueFrom:
+                #secretKeyRef:
+                #  name: postgres-credentials
+                #  key: user
+              
+              #value: admin
+            - name: SPRING_R2DBC_PASSWORD
+              value: "<REDACTED>"
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: postgres-credentials
+              #    key: password              
+              #value: admin
+            - name: SPRING_DATA_REDIS_HOST
+              value: redis
+#            - name: SPRING_DATA_MONGODB_USERNAME
+#              valueFrom:
+#                secretKeyRef:
+#                  name: mongodb-secrets
+#                  key: MONGODB_USER
+#            - name: SPRING_DATA_MONGODB_PASSWORD
+#              valueFrom:
+#                secretKeyRef:
+#                  name: mongodb-secrets
+#                  key: MONGODB_PASSWORD
+#            - name: SPRING_REDIS_HOST
+#              value: redis
+            - name: SPRING_CLOUD_CONSUL_ENABLED
+              value: "false"
+            - name: OPENTRACING_JAEGER_ENABLED
+              value: "false"
+            - name: SPRING_CLOUD_KUBERNETES_CONFIG_NAMESPACE
+              value: "default"
+            - name: SPRING_CLOUD_KUBERNETES_ENABLED
+              value: "true"
+            - name: COM_EXAMPLE_SPRING_BOOT #LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY
+              value: trace                
+              #- name: SERVER_SSL_KEY_STORE
+              #value: "<REDACTED>"
+              #- name: SERVER_SSL_KEY_STORE_PASSWORD
+              #value: "<REDACTED>"
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: secrets
+              #    key: KEYSTORE_PASSWORD
+              #- name: SERVER_SSL_KEY_PASSWORD
+              #value: "<REDACTED>"
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: secrets
+              #    key: KEYSTORE_PASSWORD
+              #- name: SERVER_SSL_KEY_ALIAS
+              #value: "<REDACTED>"
+              #- name: SPRING_KAFKA_BOOTSTRAP_SERVERS
+              #value: kafka:9092
+                #- name: SPRING_KAFKA_CONSUMER_AUTO_OFFSET_RESET
+                #value: latest              
+                # - name: com.microservice.authentication.jwt.publicKeyStore #COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_STORE
+                #value: "<REDACTED>"
+                #- name: COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_STORE_PASSWORD
+                #value: "<REDACTED>"
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: secrets
+              #    key: KEYSTORE_PASSWORD
+              #- name: COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_ALIAS
+              #value: spendingbetter              
+              #- name: COM_MICROSERVICE_AUTHENTICATION_JWT_ENABLED_PUBLIC_KEY
+              #value: "<REDACTED>"
+              #- name: COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_STORE
+              #value: "<REDACTED>"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: opentelemetry-collector.default.svc.cluster.local:4317
+            - name: CLIENT_ID
+              value: <REDACTED>
+            - name: CLIENT_SECRET
+              value: "<REDACTED>"
+                #- name: SPRING_AI_OLLAMA_BASE_URL
+                #value: http://ollama.default.svc.cluster.local:11434
+                #- name: SPRING_AI_OLLAMA_CHAT_MODEL
+                #value: "llama3.2:1b"              
+#          ports:
+#           - containerPort: 8080
+#          livenessProbe:
+#            httpGet:
+#              scheme: HTTP
+#              path: /
+#              port: 8080
+#            initialDelaySeconds: 1000
+#            periodSeconds: 5
+#          readinessProbe:
+#            httpGet:
+#              scheme: HTTP
+#              path: /
+#              port: 8080
+#            initialDelaySeconds: 1000
+#            periodSeconds: 5
+              #volumes:
+              #- name: spendingbetter-jks
+              #secret:
+              #secretName: spendingbetter-jks
+              #- name: spendingbetter-pub-key
+              #secret:
+              #secretName: spendingbetter-pub-key
