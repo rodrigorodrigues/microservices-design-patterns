@@ -53,6 +53,7 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2Token;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
@@ -81,6 +82,7 @@ import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
 import org.springframework.security.web.authentication.logout.LogoutSuccessHandler;
 import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
@@ -439,6 +441,10 @@ public class SpringSecurityConfiguration {
             // and fall back to creating an unrelated orphan session that the browser's SESSION
             // cookie never actually points to.
             HttpSession httpSession = request.getSession();
+            // The /api chain never creates sessions (SessionCreationPolicy.NEVER), so the form login could not save its
+            // SecurityContext before this handler created the session. Save it now, or the next request that only
+            // carries the session cookie (/api/authenticatedUser on page load) is anonymous and gets 401.
+            httpSession.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, SecurityContextHolder.getContext());
             String sessionId = httpSession.getId();
             log.debug("sessionId: {}", sessionId);
             // Refresh token is opaque and self-issued (not Google's) - it's only

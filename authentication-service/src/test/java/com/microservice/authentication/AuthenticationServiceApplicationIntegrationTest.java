@@ -56,6 +56,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.web.csrf.CsrfToken;
@@ -313,6 +314,28 @@ public class AuthenticationServiceApplicationIntegrationTest {
             .andExpect(header().exists(HttpHeaders.AUTHORIZATION))
             .andExpect(jsonPath("$.tokenValue", is(notNullValue())))
             .andExpect(cookie().doesNotExist("SESSIONID"));
+    }
+
+    @Test
+    @DisplayName("Test - After a form login, GET /api/authenticatedUser with only the session (no jwt) should return 200 - OK")
+    public void shouldKeepFormLoginInTheSession() throws Exception {
+        LinkedMultiValueMap<String, String> formData = new LinkedMultiValueMap<>();
+        formData.add("username", "master@gmail.com");
+        formData.add("password", "password123");
+
+        MvcResult login = mockMvc.perform(post("/api/authenticate")
+                .params(formData)
+                .with(csrf()))
+            .andExpect(status().isOk())
+            .andReturn();
+
+        // Like the React app on page load: only the session, no Authorization header
+        MockHttpSession session = (MockHttpSession) login.getRequest().getSession(false);
+        assertThat(session).isNotNull();
+        mockMvc.perform(get("/api/authenticatedUser")
+                .session(session))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.tokenValue", is(notNullValue())));
     }
 
     @Test
