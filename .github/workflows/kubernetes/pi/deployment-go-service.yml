@@ -39,10 +39,10 @@ spec:
         version: v2
     spec:
       affinity:
-        nodeAffinity:   # node1 is small (1.8 GB) and node4 is short on memory
+        nodeAffinity:   # node1 is small (1.8 GB); node5 runs from a USB flash drive (a 1 GB image pull there takes 10+ min)
           requiredDuringSchedulingIgnoredDuringExecution:
             nodeSelectorTerms:
-              - matchExpressions: [{ key: kubernetes.io/hostname, operator: NotIn, values: [node1, node4] }]
+              - matchExpressions: [{ key: kubernetes.io/hostname, operator: NotIn, values: [node1, node5] }]
       serviceAccountName: go-service   # own mesh identity (Istio AuthorizationPolicies)
       containers:
         - name: go-service
@@ -59,6 +59,11 @@ spec:
               mountPath: "/etc/ssl_certs_pub"
               readOnly: true
           env:
+            # OpenTelemetry (tracing.go): spans to the collector, continuing the caller trace
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://opentelemetry-collector.default.svc.cluster.local:4317
+            - name: OTEL_SERVICE_NAME
+              value: go-service
             - name: SERVER_PORT
               value: "3006"
             - name: SPRING_PROFILES_ACTIVE
@@ -69,8 +74,6 @@ spec:
               value: test
             - name: JWT_PUBLIC_KEY
               value: "<REDACTED>"
-            - name: JAEGER_AGENT_HOST
-              value: jaeger-collector.istio-system.svc.cluster.local
             - name: CALL_TASK_API
               value: "true"
             - name: TASKS_API_URL   # in-mesh call (mTLS, Istio canary in istio-kotlin-canary.yml) instead of the image default https://spendingbetter.com/api/tasks
