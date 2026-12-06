@@ -43,6 +43,15 @@ com:
             jwt:
                 keyValue: dGVzdC1zcHJpbmctYm9vdC1hcHBsaWNhdGlvbi13aXRoLXJlYWN0LXNpbmdsZS1wYWdlLWFwcGxpY2F0aW9uCg==
 
+management:
+    tracing:
+        # same as src/main/resources/application.yml (this file replaces it in tests)
+        baggage:
+            remote-fields: requestId
+            correlation:
+                fields: requestId
+            tag-fields: requestId
+
 logging:
     level:
         com.microservice: trace

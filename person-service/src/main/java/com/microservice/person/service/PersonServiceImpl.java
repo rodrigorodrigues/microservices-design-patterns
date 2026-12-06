@@ -45,7 +45,8 @@ public class PersonServiceImpl implements PersonService {
 
     private final Environment environment;
 
-    private final org.springframework.core.task.AsyncTaskExecutor asyncTaskExecutor;
+    // by name: there are two AsyncTaskExecutor beans (this one and the scheduler's)
+    private final org.springframework.core.task.AsyncTaskExecutor applicationTaskExecutor;
 
     private final ParameterizedTypeReference<CustomPageImpl<PersonDto.Post>> parameterizedTypeReference = new ParameterizedTypeReference<>() { };
 
@@ -62,7 +63,7 @@ public class PersonServiceImpl implements PersonService {
                     } catch (Exception e) {
                         log.warn("Could not process post api for person {}", person.getId(), e);
                     }
-                }, asyncTaskExecutor))
+                }, applicationTaskExecutor))
                 .toList();
             java.util.concurrent.CompletableFuture.allOf(futures.toArray(new java.util.concurrent.CompletableFuture[0])).join();
         }
@@ -80,7 +81,7 @@ public class PersonServiceImpl implements PersonService {
                     } catch (Exception e) {
                         log.warn("Could not process user api for person {}", person.getId(), e);
                     }
-                }, asyncTaskExecutor))
+                }, applicationTaskExecutor))
                 .toList();
             java.util.concurrent.CompletableFuture.allOf(futures.toArray(new java.util.concurrent.CompletableFuture[0])).join();
         }

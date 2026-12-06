@@ -82,6 +82,13 @@
             <artifactId>micrometer-tracing-bridge-brave</artifactId>
         </dependency>
 
+        <!-- Spring Boot 4 moved the tracing auto-configuration into this module: without it no Tracer is created,
+             management.tracing.* is ignored and logs have no traceId/spanId/requestId. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-micrometer-tracing-brave</artifactId>
+        </dependency>
+
 <!--
         <dependency>
             <groupId>io.zipkin.contrib.otel</groupId>
