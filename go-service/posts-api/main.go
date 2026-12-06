@@ -11,7 +11,6 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/hashicorp/consul/api"
 	"github.com/labstack/echo-contrib/echoprometheus"
-	"github.com/labstack/echo-contrib/jaegertracing"
 	echojwt "github.com/labstack/echo-jwt/v4"
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
@@ -21,6 +20,7 @@ import (
 	"go-service/posts-api/model"
 	"go-service/posts-api/rest"
 	"go-service/posts-api/util"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/labstack/echo/otelecho"
 	"gopkg.in/yaml.v2"
 	"io"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -315,9 +315,10 @@ func main() {
 		rest.CreateDefaultPosts()
 	}
 
-	// Enable tracing middleware
-	c := jaegertracing.New(e, urlSkipper)
-	defer c.Close()
+	// Tracing: OpenTelemetry, continuing the caller's trace (W3C traceparent) - see tracing.go
+	shutdown := initTracing(context.Background())
+	defer shutdown(context.Background())
+	e.Use(otelecho.Middleware("go-service", otelecho.WithSkipper(urlSkipper)))
 
 	// Start server
 	e.Logger.Fatal(e.Start(":" + util.GetEnv("SERVER_PORT")))

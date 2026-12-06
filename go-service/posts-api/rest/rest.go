@@ -13,6 +13,8 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel/trace"
 	"math"
 	"net/http"
 	"strconv"
@@ -23,7 +25,8 @@ import (
 var (
 	client     = connectMongo()
 	collection = client.Database(util.GetEnv("MONGODB_DATABASE")).Collection("posts")
-	httpClient = &http.Client{Timeout: 2 * time.Second}
+	// otelhttp: outgoing calls carry the current span as traceparent, so the callee joins this trace
+	httpClient = &http.Client{Timeout: 2 * time.Second, Transport: otelhttp.NewTransport(http.DefaultTransport)}
 )
 
 func connectMongo() *mongo.Client {
@@ -137,8 +140,9 @@ func CreateDefaultPosts() {
 }
 
 func GetTasksApi(c echo.Context, id string) []model.TaskDto {
-	req, err := http.NewRequest("GET", util.GetEnv("TASKS_API_URL")+"?postId="+id, nil)
-	req.Header = c.Request().Header
+	// the request's context holds go-service's span (otelecho): the tasks call becomes its child
+	req, err := http.NewRequestWithContext(c.Request().Context(), "GET", util.GetEnv("TASKS_API_URL")+"?postId="+id, nil)
+	req.Header = c.Request().Header.Clone()
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
@@ -165,7 +169,7 @@ func GetAllPosts(c echo.Context) error {
 }
 
 func getAllPosts(c echo.Context, callTaskApi bool) error {
-	log.Info(fmt.Sprintf("Processing getAllPosts: requestId = %v, traceparent = %v", util.RequestIDOf(c), c.Request().Header.Get("traceparent")))
+	log.Info(fmt.Sprintf("Processing getAllPosts: requestId = %v, traceId = %v", util.RequestIDOf(c), trace.SpanContextFromContext(c.Request().Context()).TraceID()))
 	page := 0
 	size := 10
 	if c := c.QueryParam("page"); c != "" {
