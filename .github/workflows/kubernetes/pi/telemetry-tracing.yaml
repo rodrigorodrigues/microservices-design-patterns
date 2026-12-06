@@ -13,6 +13,9 @@ spec:
           header: { name: x-jwt-sub }
         enduser.scope:
           header: { name: x-jwt-scopes }
+        # the app-level requestId (web-common RequestIdFilter), sent between services as the requestId header
+        requestId:
+          header: { name: requestId }
   accessLogging:
     - providers:
         - name: envoy

@@ -62,6 +62,13 @@ spec:
               mountPath: "/etc/ssl_certs"
               readOnly: true
           env:
+            # no Consul here: call Kubernetes Services directly; the Istio sidecar load-balances, retries and adds mTLS
+            - name: SPRING_CLOUD_LOADBALANCER_ENABLED
+              value: "false"
+            - name: COM_MICROSERVICE_PERSON_POST_API
+              value: http://go-service:3006/api/posts
+            - name: COM_MICROSERVICE_PERSON_USER_API
+              value: http://user-service:8083/api/posts
             - name: SPRING_APPLICATION_JSON   # JWKS: Spring Authorization Server /oauth2/jwks
               value: '{"com":{"microservice":{"web":{"tenants":{"[https://spendingbetter.com]":"https://spendingbetter.com/oauth2/jwks"}}}}}'
             #- name: LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_CLOUD
