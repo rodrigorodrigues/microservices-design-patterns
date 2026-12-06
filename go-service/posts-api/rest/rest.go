@@ -165,8 +165,7 @@ func GetAllPosts(c echo.Context) error {
 }
 
 func getAllPosts(c echo.Context, callTaskApi bool) error {
-	traceId := c.Request().Header.Get("uber-trace-id")
-	log.Info(fmt.Sprintf("Processing getAllPosts: uber-trace-id = %v", traceId))
+	log.Info(fmt.Sprintf("Processing getAllPosts: requestId = %v, traceparent = %v", util.RequestIDOf(c), c.Request().Header.Get("traceparent")))
 	page := 0
 	size := 10
 	if c := c.QueryParam("page"); c != "" {

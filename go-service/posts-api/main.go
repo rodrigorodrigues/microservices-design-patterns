@@ -37,7 +37,8 @@ var (
 
 	DefaultLoggerConfig = middleware.LoggerConfig{
 		Skipper: middleware.DefaultSkipper,
-		Format: `{"b3":"${header:b3}","uber-trace-id":"${header:uber-trace-id}","X-B3-TraceId":"${header:X-B3-TraceId}","X-B3-SpanId":"${header:X-B3-SpanId}","time":"${time_rfc3339_nano}","id":"${id}","remote_ip":"${remote_ip}",` +
+		// requestId: set by util.RequestID (same id as the Java services); traceparent: W3C trace context from the mesh
+		Format: `{"requestId":"${header:requestId}","traceparent":"${header:traceparent}","b3":"${header:b3}","uber-trace-id":"${header:uber-trace-id}","X-B3-TraceId":"${header:X-B3-TraceId}","X-B3-SpanId":"${header:X-B3-SpanId}","time":"${time_rfc3339_nano}","id":"${id}","remote_ip":"${remote_ip}",` +
 			`"host":"${host}","method":"${method}","uri":"${uri}","user_agent":"${user_agent}",` +
 			`"status":${status},"error":"${error}","latency":${latency},"latency_human":"${latency_human}"` +
 			`,"bytes_in":${bytes_in},"bytes_out":${bytes_out}}` + "\n",
@@ -282,7 +283,8 @@ func urlSkipper(c echo.Context) bool {
 // @BasePath /api
 func processRestApi(middlewareObj echo.MiddlewareFunc) {
 	// Middleware
-	e.Use(middleware.Recover(),
+	e.Use(util.RequestID(), // first: the access log and downstream calls (GetTasksApi copies the headers) carry it
+		middleware.Recover(),
 		middleware.LoggerWithConfig(DefaultLoggerConfig))
 	//middleware.CSRF())
 
