@@ -1,0 +1,49 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: react-webapp
+  labels:
+    app: react-webapp
+spec:
+  ports:
+    - name: http
+      port: 3003
+  selector:
+    app: react-webapp
+    version: v3   # stable release only; the canary (react-webapp-canary.yml) has its own Service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: react-webapp
+spec:
+  selector:
+    matchLabels:
+      app: react-webapp
+  replicas: 2
+  template:
+    metadata:
+      annotations:
+        proxy.istio.io/config: '{"proxyStatsMatcher":{"inclusionRegexps":[".*rbac.*"]}}'   # keep Envoy RBAC stats (dry-run policies)
+      labels:
+        app: react-webapp
+        version: v3
+    spec:
+      serviceAccountName: react-webapp   # own mesh identity (Istio AuthorizationPolicies)
+      containers:
+        - name: react-webapp
+          image: fielcapao/microservices-design-patterns-react-webapp-service:latest
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "200m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+          env:
+            - name: PORT
+              value: "3003"
+            - name: DEBUG
+              value: "false"  
+          ports:
+            - containerPort: 3003

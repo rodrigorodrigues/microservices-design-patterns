@@ -50,7 +50,9 @@ jobs:
           file: ./python-service/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: fielcapao/microservices-design-patterns-python-service:latest
+          tags: |
+            fielcapao/microservices-design-patterns-python-service:latest
+            fielcapao/microservices-design-patterns-python-service:${{ github.sha }}
           build-args: |
             PORT=3005
 

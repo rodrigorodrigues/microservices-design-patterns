@@ -1,0 +1,399 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  annotations:
+    kubernetes.io/ingress.allow-http: 'false'
+    kubernetes.io/ingress.class: traefik
+    nginx.ingress.kubernetes.io/proxy-buffer-size: 256k
+    nginx.ingress.kubernetes.io/ssl-redirect: 'true'
+    traefik.ingress.kubernetes.io/router.middlewares: default-nextcloud-stripprefix@kubernetescrd
+  labels:
+    app: ingress
+  name: ingress
+  namespace: default
+spec:
+  defaultBackend:
+    service:
+      name: react-webapp
+      port:
+        number: 3003
+  ingressClassName: traefik
+  rules:
+  - host: spendingbetter.com
+    http:
+      paths:
+      - backend:
+          service:
+            name: authentication-service
+            port:
+              number: 9999
+        path: /.well-known
+        pathType: Prefix
+      - backend:
+          service:
+            name: authentication-service
+            port:
+              number: 9999
+        path: /login/webauthn
+        pathType: Prefix
+      - backend:
+          service:
+            name: authentication-service
+            port:
+              number: 9999
+        path: /api/android/oauth2
+        pathType: Prefix
+      - backend:
+          service:
+            name: authentication-service
+            port:
+              number: 9999
+        path: /login/oauth2
+        pathType: Prefix
+      - backend:
+          service:
+            name: authentication-service
+            port:
+              number: 9999
+        path: /ott
+        pathType: Prefix
+      - backend:
+          service:
+            name: authentication-service
+            port:
+              number: 9999
+        path: /android/oauth2/callback
+        pathType: Prefix
+      - backend:
+          service:
+            name: authentication-service
+            port:
+              number: 9999
+        path: /default-ui.css
+        pathType: Prefix
+      - backend:
+          service:
+            name: authentication-service
+            port:
+              number: 9999
+        path: /oauth2
+        pathType: Prefix
+      - backend:
+          service:
+            name: authentication-service
+            port:
+              number: 9999
+        path: /logout
+        pathType: Prefix
+      - backend:
+          service:
+            name: authentication-service
+            port:
+              number: 9999
+        path: /api/authenticatedUser
+        pathType: Prefix
+      - backend:
+          service:
+            name: authentication-service
+            port:
+              number: 9999
+        path: /api/webauthns
+        pathType: Prefix
+      - backend:
+          service:
+            name: authentication-service
+            port:
+              number: 9999
+        path: /api/refreshToken
+        pathType: Prefix
+      - backend:
+          service:
+            name: authentication-service
+            port:
+              number: 9999
+        path: /api/csrf
+        pathType: Prefix
+      - backend:
+          service:
+            name: authentication-service
+            port:
+              number: 9999
+        path: /ott/generate
+        pathType: Prefix
+      - backend:
+          service:
+            name: authentication-service
+            port:
+              number: 9999
+        path: /webauthn
+        pathType: Prefix
+      - backend:
+          service:
+            name: authentication-service
+            port:
+              number: 9999
+        path: /connect
+        pathType: Prefix
+      - backend:
+          service:
+            name: authentication-service
+            port:
+              number: 9999
+        path: /userInfo
+        pathType: Prefix
+      - backend:
+          service:
+            name: user-service
+            port:
+              number: 8083
+        path: /api/users
+        pathType: Prefix
+      - backend:
+          service:
+            name: person-service
+            port:
+              number: 8443
+        path: /api/people
+        pathType: Prefix
+      - backend:
+          service:
+            name: kotlin-service
+            port:
+              number: 9092
+        path: /api/tasks
+        pathType: Prefix
+      - backend:
+          service:
+            name: python-service
+            port:
+              number: 3005
+        path: /api/products
+        pathType: Prefix
+      - backend:
+          service:
+            name: python-service
+            port:
+              number: 3005
+        path: /api/receipts
+        pathType: Prefix
+      - backend:
+          service:
+            name: go-service
+            port:
+              number: 3006
+        path: /api/posts
+        pathType: Prefix
+      - backend:
+          service:
+            name: authentication-service
+            port:
+              number: 9999
+        path: /api/account
+        pathType: Prefix
+      - backend:
+          service:
+            name: authentication-service
+            port:
+              number: 9999
+        path: /api/authenticate
+        pathType: Prefix
+      - backend:
+          service:
+            name: authentication-service
+            port:
+              number: 9999
+        path: /api/logout
+        pathType: Prefix
+      - backend:
+          service:
+            name: quarkus-service
+            port:
+              number: 8085
+        path: /api/companies
+        pathType: Prefix
+      - backend:
+          service:
+            name: open-webui-service
+            port:
+              number: 8080
+        path: /
+        pathType: Prefix
+      - backend:
+          service:
+            name: react-webapp
+            port:
+              number: 3003
+        path: /react-webapp
+        pathType: Prefix
+      - backend:
+          service:
+            name: react-webapp
+            port:
+              number: 3003
+        path: /manifest.json
+        pathType: Prefix
+      - backend:
+          service:
+            name: react-webapp
+            port:
+              number: 3003
+        path: /static/css
+        pathType: Prefix
+      - backend:
+          service:
+            name: open-webui-service
+            port:
+              number: 8080
+        path: /api/config
+        pathType: Prefix
+      - backend:
+          service:
+            name: legacy-service
+            port:
+              number: 8080
+        path: /xpto
+        pathType: Prefix
+      - backend:
+          service:
+            name: open-webui-service
+            port:
+              number: 8080
+        path: /ws/socket.io/
+        pathType: Prefix
+      - backend:
+          service:
+            name: open-webui-service
+            port:
+              number: 8080
+        path: /static/splash.png
+        pathType: Prefix
+      - backend:
+          service:
+            name: open-webui-service
+            port:
+              number: 8080
+        path: /api/v1/auths
+        pathType: Prefix
+      - backend:
+          service:
+            name: payment-service
+            port:
+              number: 8080
+        path: /api/v1/payments
+        pathType: Prefix
+      - backend:
+          service:
+            name: payment-service
+            port:
+              number: 8080
+        path: /api/v1/dashboard
+        pathType: Prefix
+      - backend:
+          service:
+            name: payment-service
+            port:
+              number: 8080
+        path: /api/v1/account
+        pathType: Prefix
+      - backend:
+          service:
+            name: chatbot-service
+            port:
+              number: 8080
+        path: /v1/chatgpt
+        pathType: Prefix
+      - backend:
+          service:
+            name: admin-server
+            port:
+              number: 9000
+        path: /monitoring
+        pathType: Prefix
+      - backend:
+          service:
+            name: payment-service
+            port:
+              number: 8080
+        path: /api/v1/users/register
+        pathType: Prefix
+      - backend:
+          service:
+            name: open-webui-service
+            port:
+              number: 8080
+        path: /favicon/site.webmanifest
+        pathType: Prefix
+      - backend:
+          service:
+            name: spring-security-passkey-jhipster-service
+            port:
+              number: 8080
+        path: /spring-security-passkey
+        pathType: Prefix
+      - backend:
+          service:
+            name: spring-petclinic-service
+            port:
+              number: 8080
+        path: /spring-petclinic
+        pathType: Prefix
+      - backend:
+          service:
+            name: nodejs-service
+            port:
+              number: 3005
+        path: /v2/category
+        pathType: Prefix
+      - backend:
+          service:
+            name: nodejs-service
+            port:
+              number: 3005
+        path: /v2/recipe
+        pathType: Prefix
+      - backend:
+          service:
+            name: nodejs-service
+            port:
+              number: 3005
+        path: /ingredient
+        pathType: Prefix
+      - backend:
+          service:
+            name: dotnet-service
+            port:
+              number: 3005
+        path: /api/stocks
+        pathType: Prefix
+      - backend:
+          service:
+            name: rust-service
+            port:
+              number: 3005
+        path: /api/warehouses
+        pathType: Prefix
+      - backend:
+          service:
+            name: php-service
+            port:
+              number: 8088
+        path: /api/books
+        pathType: Prefix
+      - backend:
+          service:
+            name: nextcloud
+            port:
+              number: 8080
+        path: /nextcloud
+        pathType: Prefix
+      - backend:
+          service:
+            name: daniel-newcount-service
+            port:
+              number: 8080
+        path: /daniel-newcount
+        pathType: Prefix
+  tls:
+  - hosts:
+    - spendingbetter.com
+    secretName: ingress-tls-cert

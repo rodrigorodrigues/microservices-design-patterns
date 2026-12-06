@@ -1,0 +1,62 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-service
+  annotations:
+    cloud.google.com/app-protocols: '{"https-port":"HTTPS","http-port":"HTTP"}'
+  labels:
+    app: demo-service
+spec:
+  ports:
+    - name: https-port
+      port: 8443
+    - name: http-port
+      port: 8080
+  selector:
+    app: demo-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-service
+spec:
+  selector:
+    matchLabels:
+      app: demo-service
+  replicas: 3
+  template:
+    metadata:
+      labels:
+        app: demo-service
+        version: v1
+    spec:
+      containers:
+        - name: demo-service
+          image: fielcapao/demo-service  #192.168.0.101:5000/demo-service
+          resources:
+            requests:
+              memory: "256Mi"
+            limits:
+              memory: "512Mi"
+          env:
+            - name: JAVA_OPTS
+              value: -Xms256m -Xm512m
+            - name: SERVER_PORT
+              value: "8080"
+            - name: SPRING_PROFILES_ACTIVE
+              value: dev
+            - name: SPRING_BOOT_ADMIN_CONTEXT_PATH
+              value: /demo
+            - name: SERVER_SERVLET_CONTEXT_PATH
+              value: /demo
+            - name: SPRING_CLOUD_KUBERNETES_CONFIG_NAMESPACE
+              value: "default"
+          ports:
+            - containerPort: 8080
+          livenessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /demo/actuator/health
+              port: 9000
+            initialDelaySeconds: 1000
+            periodSeconds: 5

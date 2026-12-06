@@ -16,10 +16,12 @@ management:
         propagation:
             produce: w3c, b3, b3_multi
             consume: b3, w3c, b3_multi
+        # requestId (web-common RequestIdFilter): sent downstream as a header, in the MDC for logs, a tag on spans
         baggage:
             remote-fields: requestId
             correlation:
                 fields: requestId
+            tag-fields: requestId
 
 logging:
     pattern:

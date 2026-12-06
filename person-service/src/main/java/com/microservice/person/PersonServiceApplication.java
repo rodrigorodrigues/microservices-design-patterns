@@ -11,10 +11,6 @@ import java.util.Properties;
 import java.util.concurrent.Executors;
 import java.util.stream.IntStream;
 
-import brave.baggage.BaggageField;
-import brave.baggage.CorrelationScopeConfig;
-import brave.context.slf4j.MDCScopeDecorator;
-import brave.propagation.CurrentTraceContext;
 import com.github.javafaker.Address;
 import com.github.javafaker.Faker;
 import com.microservice.person.config.ConfigProperties;
@@ -28,7 +24,6 @@ import com.querydsl.core.types.Predicate;
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.DeserializationFeature;
 
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
@@ -50,6 +45,7 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.convert.support.DefaultConversionService;
 import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.core.task.support.ContextPropagatingTaskDecorator;
 import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.data.core.TypeInformation;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -82,19 +78,10 @@ public class PersonServiceApplication {
 
     @Bean(TaskExecutionAutoConfiguration.APPLICATION_TASK_EXECUTOR_BEAN_NAME)
     public AsyncTaskExecutor asyncTaskExecutor() {
-        return new TaskExecutorAdapter(Executors.newVirtualThreadPerTaskExecutor());
-    }
-
-    @Bean(name = "requestId")
-    public BaggageField requestId() {
-        return BaggageField.create("requestId");
-    }
-
-    @Bean
-    public CurrentTraceContext.ScopeDecorator mdcScopeDecorator(@Qualifier("requestId") BaggageField requestId) {
-        return MDCScopeDecorator.newBuilder().clear()
-            .add(CorrelationScopeConfig.SingleCorrelationField.newBuilder(requestId).flushOnUpdate().build())
-            .build();
+        TaskExecutorAdapter executor = new TaskExecutorAdapter(Executors.newVirtualThreadPerTaskExecutor());
+        // Run tasks in the caller's trace: traceId/spanId/requestId in their logs, propagated on their HTTP calls
+        executor.setTaskDecorator(new ContextPropagatingTaskDecorator());
+        return executor;
     }
 
     @Bean

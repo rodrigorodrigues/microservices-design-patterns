@@ -1,0 +1,83 @@
+# Istio traffic-management lab: whoami v1/v2 behind one Service, and a fortio load client inside the mesh.
+# Routing, fault injection, retries and circuit breaking are applied by the calling sidecar (fortio's), so this lab
+# needs an in-mesh client; Traefik has no sidecar and would bypass all of it.
+# Everything runs on node1 (node4 is short on memory, node5 runs from a USB flash drive).
+#
+# Remove: kubectl delete namespace mesh-lab
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mesh-lab
+  labels: { istio-injection: enabled }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: whoami, namespace: mesh-lab, labels: { app: whoami } }
+spec:
+  selector: { app: whoami }
+  ports: [{ name: http, port: 80, targetPort: 80 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: whoami-v1, namespace: mesh-lab }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: whoami, version: v1 } }
+  template:
+    metadata:
+      labels: { app: whoami, version: v1 }
+      annotations:
+        sidecar.istio.io/proxyCPU: 20m
+        sidecar.istio.io/proxyMemory: 48Mi
+        sidecar.istio.io/proxyMemoryLimit: 128Mi
+    spec:
+      nodeSelector: { kubernetes.io/hostname: node1 }
+      containers:
+        - name: whoami
+          image: traefik/whoami:v1.10
+          args: ["--name", "v1"]
+          ports: [{ containerPort: 80 }]
+          resources: { requests: { cpu: 5m, memory: 8Mi }, limits: { memory: 32Mi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: whoami-v2, namespace: mesh-lab }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: whoami, version: v2 } }
+  template:
+    metadata:
+      labels: { app: whoami, version: v2 }
+      annotations:
+        sidecar.istio.io/proxyCPU: 20m
+        sidecar.istio.io/proxyMemory: 48Mi
+        sidecar.istio.io/proxyMemoryLimit: 128Mi
+    spec:
+      nodeSelector: { kubernetes.io/hostname: node1 }
+      containers:
+        - name: whoami
+          image: traefik/whoami:v1.10
+          args: ["--name", "v2"]
+          ports: [{ containerPort: 80 }]
+          resources: { requests: { cpu: 5m, memory: 8Mi }, limits: { memory: 32Mi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: fortio, namespace: mesh-lab }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: fortio } }
+  template:
+    metadata:
+      labels: { app: fortio }
+      annotations:
+        sidecar.istio.io/proxyCPU: 20m
+        sidecar.istio.io/proxyMemory: 48Mi
+        sidecar.istio.io/proxyMemoryLimit: 128Mi
+    spec:
+      nodeSelector: { kubernetes.io/hostname: node1 }
+      containers:
+        - name: fortio
+          image: fortio/fortio:1.69.5
+          args: ["server"]
+          resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { memory: 128Mi } }

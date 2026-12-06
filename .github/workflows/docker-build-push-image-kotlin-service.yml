@@ -80,7 +80,9 @@ jobs:
           file: ./kotlin-service/target/docker/kotlin-service/build/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: fielcapao/microservices-design-patterns-kotlin-service:latest
+          tags: |
+            fielcapao/microservices-design-patterns-kotlin-service:latest
+            fielcapao/microservices-design-patterns-kotlin-service:${{ github.sha }}
 
       - name: Image digest
         run: echo ${{ steps.docker_build.outputs.digest }}

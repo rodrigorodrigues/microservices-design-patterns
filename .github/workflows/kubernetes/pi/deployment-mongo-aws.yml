@@ -1,0 +1,7 @@
+kind: Service
+apiVersion: v1
+metadata:
+  name: mongo
+spec:
+  type: ExternalName
+  externalName: ec2-52-31-131-228.eu-west-1.compute.amazonaws.com

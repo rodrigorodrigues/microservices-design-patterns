@@ -1,0 +1,98 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name:  mongo-persistent-storage
+spec:
+  accessModes:
+    - ReadWriteOnce
+      #volumeMode: Filesystem
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongodb
+  labels:
+    appdb: mongodb
+spec:
+  serviceName: "mongo"
+  replicas: 1
+  selector:
+    matchLabels:
+      appdb: mongodb
+  template:
+    metadata:
+      labels:
+        appdb: mongodb
+        #replicaset: MainRepSet
+    spec:
+      #serviceAccount: mongo-account
+      containers:
+        - name: mongodb
+          image: arm64v8/mongo:4.4.8          
+          #command: ["/bin/sh"]
+          #args: ["-c", "mongod --replSet=rs0 --bind_ip_all"]
+#            - "mongod"
+#            - "--bind_ip"
+#            - "0.0.0.0"
+#            - "--replSet"
+#            - "--replSet"
+#            - "MainRepSet"
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              memory: "512Mi"
+              #cpu: "50m"
+            limits:
+              memory: "512Mi"
+              #cpu: "100m"
+          ports:
+            - containerPort: 27017
+          volumeMounts:
+            - name: mongo-persistent-storage
+              mountPath: /data/db
+#        - name: mongo-sidecar
+#          image: cvallance/mongo-k8s-sidecar
+#env:
+#            - name: MONGO_INITDB_ROOT_USERNAME
+#              valueFrom:
+#                secretKeyRef:
+#                  name: mongodb-secrets
+#                  key: MONGODB_USER
+#            - name: MONGO_INITDB_ROOT_PASSWORD
+#              valueFrom:
+#                secretKeyRef:
+#                  name: mongodb-secrets
+#                  key: MONGODB_PASSWORD
+                  #volumeClaimTemplates:
+                  #- metadata:
+                  #name: mongo-persistent-storage
+                  #annotations:
+                  #volume.beta.kubernetes.io/storage-class: "standard"
+                  #spec:
+                  #accessModes: [ "ReadWriteOnce" ]
+                  #resources:
+                  #requests:
+                  #storage: 5Gi
+
+      volumes:
+        - name: mongo-persistent-storage
+          persistentVolumeClaim:
+            claimName: mongo-persistent-storage
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongodb
+  labels:
+    app: mongodb
+spec:
+  ports:
+  - port: 27017
+    #targetPort: 27017
+    protocol: TCP
+  selector:
+    appdb: mongodb
+    #clusterIP: None

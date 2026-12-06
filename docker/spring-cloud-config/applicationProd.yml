@@ -9,7 +9,7 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          jwk-set-uri: ${JWKS_URL:https://spendingbetter.com/.well-known/jwks.json}
+          jwk-set-uri: ${JWKS_URL:https://spendingbetter.com/oauth2/jwks}
 
 com:
   microservice:

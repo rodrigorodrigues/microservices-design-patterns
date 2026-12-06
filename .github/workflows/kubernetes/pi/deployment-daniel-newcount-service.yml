@@ -1,0 +1,136 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: daniel-newcount-service
+  annotations:
+    cloud.google.com/app-protocols: '{"https-port":"HTTPS","http-port":"HTTP"}'
+  labels:
+    app: daniel-newcount-service
+    spring-boot: "true"
+spec:
+  ports:
+    - name: https-port
+      port: 8443
+    - name: http-port
+      port: 8080
+  selector:
+    app: daniel-newcount-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: daniel-newcount-service
+spec:
+  selector:
+    matchLabels:
+      app: daniel-newcount-service
+  replicas: 2
+  template:
+    metadata:
+      labels:
+        app: daniel-newcount-service
+        version: v1
+    spec:
+      serviceAccountName: daniel-newcount-service
+      containers:
+        - name: daniel-newcount-service
+          image: fielcapao/daniel-newcount:latest
+          resources:
+            requests:
+              memory: "512Mi"
+            limits:
+              memory: "2048Mi"
+          env:
+            - name: ANTRHOPIC_KEY
+              value: "<REDACTED>"
+            - name: SERVER_PORT
+              value: "8080"
+            # Ingress ("ingress", namespace default) so far so nao tem regra
+            # pra /daniel-newcount ainda - precisa ser adicionada (prefix ->
+            # daniel-newcount-service:8080) pra essa app responder externamente
+            # em https://spendingbetter.com/daniel-newcount. O nextcloud-stripprefix
+            # middleware aplicado em todo o Ingress so afeta /nextcloud, entao o
+            # path chega aqui intacto - por isso o context-path abaixo.
+            - name: SERVER_SERVLET_CONTEXT_PATH
+              value: /daniel-newcount
+            # Mesmo Redis do authentication-service (ver deployment-authentication-service.yml)
+            # - sessao compartilhada, ver README/daniel.webapp.security.
+            - name: SPRING_DATA_REDIS_HOST
+              value: redis
+            # Sem isso, essa app usa seu proprio RedisSessionSerializerConfig
+            # (Jackson local, sem suporte a WebAuthn) pra ler a sessao do
+            # Redis, em vez do serializer do redis-jackson-security-webauthn-otp
+            # que o authentication-service usa pra escrever (ver
+            # COM_MICROSERVICE_AUTHENTICATION_REDIS_ENABLED em
+            # deployment-authentication-service.yml) - login via WebAuthn
+            # (passkey) grava um WebAuthnAuthentication na sessao que o
+            # serializer local nao sabe deserializar (InvalidTypeIdException).
+            - name: COM_MICROSERVICE_AUTHENTICATION_REDIS_ENABLED
+              value: "true"
+            - name: SPRING_DATA_REDIS_PASSWORD
+              value: "<REDACTED>"
+            # Mesmo MySQL compartilhado do cluster (ver deployment-mysql.yaml) -
+            # createDatabaseIfNotExist=true cria "daniel_inventario" sozinho no
+            # primeiro connect (Hibernate ddl-auto=update cria as tabelas depois,
+            # ver sql/schema.sql pra referencia/provisionamento manual).
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:mysql://mysql:3306/daniel_inventario?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+            - name: SPRING_DATASOURCE_USERNAME
+              value: root
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: "<REDACTED>"
+            # AUTH_SERVICE_URL fica vazio de proposito - login/CSRF/logout do
+            # authentication-service ja ficam na raiz do mesmo dominio via
+            # Ingress (/api/authenticatedUser, /api/csrf, /oauth2, /logout),
+            # entao os caminhos absolutos do frontend (ver App.jsx) ja
+            # resolvem certo sem precisar de configuracao explicita aqui.
+            #
+            # SUPER_ADMIN_EMAILS tambem fica no padrao (application.properties
+            # ja inclui <REDACTED>).
+            #
+            # Segredo de producao pra cifrar anthropic_api_key por usuario
+            # (ver daniel.webapp.usuario.AnthropicApiKeyConverter) - troca o
+            # valor de exemplo (inseguro, publico) de application.properties.
+            - name: ANTHROPIC_KEY_ENCRYPTION_SECRET
+              value: "<REDACTED>"
+            - name: SUPER_ADMIN_EMAILS
+              value: "<REDACTED>"
+            - name: OPENAI_API_KEY
+              value: "<REDACTED>"
+            # authentication-common pulls in spring-boot-starter-data-mongodb,
+            # which auto-registers a MongoDB health indicator even though this
+            # app only uses MySQL/Redis - without this, /actuator/health hangs
+            # ~30s per call trying to reach a nonexistent localhost:27017 and
+            # returns 503 (k8s readiness/liveness probes below are unaffected,
+            # they use the readiness/liveness health groups, not this endpoint).
+            - name: MANAGEMENT_HEALTH_MONGO_ENABLED
+              value: "false"
+            - name: MANAGEMENT_HEALTH_MONGODB_ENABLED
+              value: "false"
+          ports:
+
+            - containerPort: 8080
+          startupProbe:
+            httpGet:
+              scheme: HTTP
+              path: /daniel-newcount/actuator/health/readiness
+              port: 8080
+            periodSeconds: 10
+            # Observado: "Started ContagemApiApplication in 77.244 seconds"
+            # nesse cluster (Pi) - ~4x de margem (mesmo padrao usado no fix
+            # do authentication-service, ver SKILL.md).
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /daniel-newcount/actuator/health/liveness
+              port: 8080
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /daniel-newcount/actuator/health/readiness
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 3

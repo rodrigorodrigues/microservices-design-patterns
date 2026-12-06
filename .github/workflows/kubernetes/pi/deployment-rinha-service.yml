@@ -1,0 +1,145 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: rinha-service
+  annotations:
+    cloud.google.com/app-protocols: '{"https-port":"HTTPS","http-port":"HTTP"}'
+  labels:
+    app: rinha-service
+    spring-boot: "true"
+spec:
+  ports:
+    - name: https-port
+      port: 8443
+    - name: http-port
+      port: 8087
+      appProtocol: http
+  selector:
+    app: rinha-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rinha-service
+  labels:
+    app: rinha-service
+spec:
+  selector:
+    matchLabels:
+      app: rinha-service
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: rinha-service
+    spec:
+      containers:
+        - name: rinha-service
+          image: fielcapao/rinha-de-backend-2023-q3-javarocks-native:macm1-arm64
+          resources:
+            requests:
+              memory: "256Mi"
+            limits:
+              memory: "512Mi"
+          volumeMounts:
+            - name: spendingbetter-jks
+              mountPath: "/etc/ssl_certs"
+              readOnly: true
+            - name: spendingbetter-pub-key
+              mountPath: "/etc/ssl_certs_pub"
+              readOnly: true
+          env:
+            - name: LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_CLOUD
+              value: trace
+            - name: SPRING_CLOUD_BOOTSTRAP_ENABLED
+              value: "true"
+                #- name: SPRING_CONFIG_IMPORT
+                #value: "kubernetes:"
+            - name: JAVA_OPTS
+              value: --enable-preview -Xss256K -Xms1M -XX:+UseSerialGC -Djava.compiler=none -XX:ReservedCodeCacheSize=2496k -XX:MaxDirectMemorySize=1M -Xms256m -Xmx512m
+                #- name: SERVER_PORT
+                #value: "8082"
+            - name: SPRING_PROFILES_ACTIVE
+              value: prod
+            - name: SPRING_DATA_MONGODB_URI
+              value: "<REDACTED>"
+
+                #- name: JAVA_OPTS
+                #value: -Xms256m -Xmx512m
+            - name: SERVER_PORT
+              value: "8087"
+                #- name: SPRING_PROFILES_ACTIVE
+                #value: prod
+                #- name: SPRING_DATA_MONGODB_URI
+                #value: "<REDACTED>"
+            - name: SPRING_DATA_MONGODB_DATABASE
+              value: test #docker
+            - name: SPRING_CLOUD_CONSUL_ENABLED
+              value: "false"
+              #- name: OPENTRACING_JAEGER_ENABLED
+              #value: "false"
+            - name: OPENTRACING_JAEGER_UDP_SENDER_HOST
+              value: jaeger
+            - name: SPRING_CLOUD_KUBERNETES_CONFIG_NAMESPACE
+              value: "default"
+              #- name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+              #value: "*"
+              #- name: SERVER_SSL_KEY_STORE
+              #value: "<REDACTED>"
+              #- name: SERVER_SSL_KEY_STORE_PASSWORD
+              #value: "<REDACTED>"
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: secrets
+              #    key: KEYSTORE_PASSWORD
+              #- name: SERVER_SSL_KEY_PASSWORD
+              #value: "<REDACTED>"
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: secrets
+              #    key: KEYSTORE_PASSWORD
+              #- name: SERVER_SSL_KEY_ALIAS
+              #value: "<REDACTED>"
+
+              #- name: KEYSTORE
+              #value: "<REDACTED>"
+            - name: com.microservice.authentication.jwt.publicKeyStore #PUBLIC-KEYSTORE
+              value: "<REDACTED>"
+            - name: COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_STORE_PASSWORD #KEYSTORE_PASSWORD
+              value: "<REDACTED>"
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: secrets
+              #    key: KEYSTORE_PASSWORD
+            - name: COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_ALIAS #KEYSTORE_ALIAS
+              value: spendingbetter              
+            - name: LOGGING_LEVEL_COM_MICROSERVICE_KOTLIN
+              value: trace
+              #- name: OPENTRACING_JAEGER_ENABLE_B3_PROPAGATION
+              #value: "true"
+            - name: LOGGING_LEVEL_HTTP11
+              value: trace              
+          ports:
+            - containerPort: 8087
+          livenessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /actuator/health
+              port: 8087
+            initialDelaySeconds: 1000
+            periodSeconds: 5
+          readinessProbe:
+              httpGet:
+                  scheme: HTTP
+                  path: /actuator/health
+                  port: 8087
+              initialDelaySeconds: 1000
+              periodSeconds: 5
+      volumes:
+        - name: spendingbetter-jks
+          secret:
+            secretName: spendingbetter-jks
+        - name: spendingbetter-pub-key
+          secret:
+            secretName: spendingbetter-pub-key
+            

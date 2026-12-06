@@ -1,0 +1,157 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: person-service
+  annotations:
+    cloud.google.com/app-protocols: '{"https-port":"HTTPS","http-port":"HTTP"}'
+    traefik.ingress.kubernetes.io/service.serversscheme: https
+    traefik.ingress.kubernetes.io/service.serverstransport: default-skipverify@kubernetescrd
+  labels:
+    app: person-service
+    spring-boot: "true"
+spec:
+  ports:
+    - name: https-port
+      port: 8443
+    - name: http-port
+      port: 8082
+  selector:
+    app: person-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: person-service
+spec:
+  selector:
+    matchLabels:
+      app: person-service
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: person-service
+        version: v2
+    spec:
+      containers:
+        - name: person-service
+          image: fielcapao/microservices-design-patterns-person-service:latest
+          resources:
+            requests:
+              memory: "256Mi"
+            limits:
+              memory: "512Mi"
+          volumeMounts:
+            - name: spendingbetter-pub-key
+              mountPath: "/etc/ssl_certs_pub"
+              readOnly: true
+            - name: spendingbetter-jks
+              mountPath: "/etc/ssl_certs"
+              readOnly: true
+          env:
+            - name: LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_CLOUD
+              value: trace
+            - name: SPRING_CLOUD_BOOTSTRAP_ENABLED
+              value: "true"
+                #- name: SPRING_CONFIG_IMPORT
+                #value: "kubernetes:"
+            - name: JAVA_OPTS
+              value: --enable-preview -Xss256K -Xms1M -XX:+UseSerialGC -Djava.compiler=none -XX:ReservedCodeCacheSize=2496k -XX:MaxDirectMemorySize=1M -Xms256m -Xmx512m
+            - name: SERVER_PORT
+              value: "8443"
+            - name: SPRING_PROFILES_ACTIVE
+              value: prod,callPostApi #,kafka
+            - name: SPRING_MONGODB_URI
+              value: "<REDACTED>"
+            - name: SPRING_MONGODB_DATABASE
+              value: test                
+            - name: SPRING_AUTOCONFIGURE_EXCLUDE_0
+              value: org.springdoc.core.configuration.SpringDocConfiguration                
+            - name: SPRING_CLOUD_CONSUL_ENABLED
+              value: "false"
+                #- name: OPENTRACING_JAEGER_UDP_SENDER_HOST
+                #value: jaeger-collector.istio-system.svc.cluster.local
+            - name: SPRING_CLOUD_KUBERNETES_CONFIG_NAMESPACE
+              value: "default"
+            - name: SPRING_CLOUD_KUBERNETES_CONFIG_NAME
+              value: "person-service"
+                #- name: LOGGING_LEVEL_ORG_APACHE_COYOTE_HTTP11
+                #value: trace
+              #- name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+              #value: "*"
+            - name: SERVER_SSL_KEY_STORE
+              value: "<REDACTED>"
+            - name: SERVER_SSL_KEY_STORE_PASSWORD
+              value: "<REDACTED>"
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: secrets
+              #    key: KEYSTORE_PASSWORD
+              #- name: SERVER_SSL_KEY_PASSWORD
+              #value: "<REDACTED>"
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: secrets
+              #    key: KEYSTORE_PASSWORD
+              #- name: SERVER_SSL_KEY_ALIAS
+              #value: "<REDACTED>"
+            - name: LOGGING_LEVEL_COM_MICROSERVICE_PERSON
+              value: trace
+                #- name: KEYSTORE
+                #value: "<REDACTED>"
+                #- name: KEYSTORE_PASSWORD
+                #value: "<REDACTED>"
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: secrets
+              #    key: KEYSTORE_PASSWORD
+              #- name: KEYSTORE_ALIAS
+              #value: "<REDACTED>"
+            - name: LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY
+              value: "<REDACTED>"
+              #- name: COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_STORE
+              #value: "<REDACTED>"
+              #- name: OPENTRACING_JAEGER_ENABLE_B3_PROPAGATION
+              #value: "true"
+            - name: com.microservice.authentication.jwt.publicKeyStore #COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_STORE
+              value: "<REDACTED>"
+            - name: COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_STORE_PASSWORD
+              value: "<REDACTED>"
+              #valueFrom:
+              #  secretKeyRef:
+              #    name: secrets
+              #    key: KEYSTORE_PASSWORD
+            - name: COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_ALIAS
+              value: spendingbetter
+              #- name: COM_MICROSERVICE_AUTHENTICATION_JWT_ENABLED_PUBLIC_KEY
+              #value: "<REDACTED>"
+              #- name: COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_STORE
+              #value: "<REDACTED>"
+            - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
+              value: kafka:9092
+            - name: SPRING_KAFKA_CONSUMER_AUTO_OFFSET_RESET
+              value: latest                            
+          ports:
+            - containerPort: 8443
+          livenessProbe:
+            httpGet:
+              scheme: HTTPS
+              path: /actuator/health/liveness
+              port: 8443
+            initialDelaySeconds: 1000
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              scheme: HTTPS
+              path: /actuator/health/readiness
+              port: 8443
+            initialDelaySeconds: 1000
+            periodSeconds: 5            
+      volumes:
+        - name: spendingbetter-pub-key
+          secret:
+            secretName: spendingbetter-pub-key
+        - name: spendingbetter-jks
+          secret:
+            secretName: spendingbetter-jks
+

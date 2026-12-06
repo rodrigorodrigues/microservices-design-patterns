@@ -17,12 +17,6 @@ env:
   GKE_CLUSTER: ${{ secrets.GKE_CLUSTER }}
   GKE_KEY: ${{ secrets.GKE_KEY }}
   IMAGE: authentication-service
-  AWS_REGION: ${{ secrets.AWS_REGION }}
-  ECR_REPOSITORY: ${{ secrets.ECR_REPOSITORY }}
-  ECS_SERVICE: "authentication-service"
-  ECS_CLUSTER: ${{ secrets.ECS_CLUSTER }}
-  ECS_TASK_DEFINITION: ".github/.aws/authentication-service-task-definition.json"
-  CONTAINER_NAME: ${{ secrets.CONTAINER_NAME }}
   SPRING_DATA_MONGODB_URI: ${{ secrets.SPRING_DATA_MONGODB_URI }}
   COM_MICROSERVICE_AUTHENTICATION_JWT_KEY_VALUE: ${{ secrets.COM_MICROSERVICE_AUTHENTICATION_JWT_KEY_VALUE }}
 
@@ -101,8 +95,7 @@ jobs:
           push: true
           tags: |
             fielcapao/microservices-design-patterns-authentication-service:latest
-            ${{ secrets.ECR_REPOSITORY }}/authentication-service:latest
-            ${{ secrets.ECR_REPOSITORY }}/authentication-service:${{ env.GITHUB_SHA }}
+            fielcapao/microservices-design-patterns-authentication-service:${{ github.sha }}
 
 # TODO - Replace Not Working
 #      - name: Replace secrets
@@ -124,14 +117,6 @@ jobs:
 #          task-definition: ${{ env.ECS_TASK_DEFINITION }}
 #          container-name: ${{ env.CONTAINER_NAME }}
 #          image: ${{ secrets.ECR_REPOSITORY }}/authentication-service:latest
-
-      - name: Deploy Amazon ECS task definition
-        uses: aws-actions/amazon-ecs-deploy-task-definition@v1
-        with:
-          task-definition: ${{ env.ECS_TASK_DEFINITION }}
-          service: ${{ env.ECS_SERVICE }}
-          cluster: ${{ env.ECS_CLUSTER }}
-          wait-for-service-stability: true
 
       - name: Image digest
         run: echo ${{ steps.docker_build.outputs.digest }}

@@ -66,8 +66,8 @@ com:
                 enabled: false
         web:
             tenants:
-                '[http://localhost]': http://localhost:${wiremock.server.port}/.well-known/jwks.json
-                '[https://spendingbetter.com]': http://localhost:${wiremock.server.port}/.well-known/jwks.json
+                '[http://localhost]': http://localhost:${wiremock.server.port}/oauth2/jwks
+                '[https://spendingbetter.com]': http://localhost:${wiremock.server.port}/oauth2/jwks
 
 baeldung:
     security:

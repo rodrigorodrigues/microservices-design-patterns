@@ -1,0 +1,117 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: admin-server
+  annotations:
+    cloud.google.com/app-protocols: '{"https-port":"HTTPS","http-port":"HTTP"}'
+  labels:
+    app: admin-server
+spec:
+  ports:
+    - name: https-port
+      port: 8443
+    - name: http-port
+      port: 9000
+  selector:
+    app: admin-server
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: admin-server
+spec:
+  selector:
+    matchLabels:
+      app: admin-server
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: admin-server
+        version: v1
+    spec:
+      containers:
+        - name: admin-server
+          image: fielcapao/microservices-design-patterns-admin-service:latest
+          resources:
+            requests:
+              memory: "256Mi"
+            limits:
+              memory: "512Mi"
+          volumeMounts:
+            - name: spendingbetter-jks
+              mountPath: "/etc/ssl_certs"
+              readOnly: true
+            - name: spendingbetter-pub-key
+              mountPath: "/etc/ssl_certs_pub"
+              readOnly: true
+          env:
+            - name: JAVA_OPTS
+              value: -Xss256K -Xms1M -XX:+UseSerialGC -Djava.compiler=none -XX:ReservedCodeCacheSize=2496k -XX:MaxDirectMemorySize=1M -Xms256m -Xmx512m
+            - name: SERVER_PORT
+              value: "9000"
+            - name: SPRING_PROFILES_ACTIVE
+              value: prod,auth
+            - name: SPRING_MONGODB_URI
+              value: "<REDACTED>"
+            - name: SPRING_MONGODB_DATABASE
+              value: test
+            - name: SPRING_DATA_REDIS_HOST
+              value: redis
+            - name: OAUTH_CLIENT_ID
+              value: "<REDACTED>"
+            - name: OAUTH_CLIENT_SECRET
+              value: "<REDACTED>"
+            - name: SPRING_BOOT_ADMIN_CONTEXT_PATH
+              value: /monitoring
+            - name: SERVER_SERVLET_CONTEXT_PATH
+              value: /monitoring
+            - name: SERVER_USE_FORWARD_HEADERS
+              value: "true"
+            - name: SPRING_CLOUD_CONSUL_ENABLED
+              value: "false"
+            - name: OPENTRACING_JAEGER_ENABLED
+              value: "false"
+            - name: SPRING_CLOUD_KUBERNETES_CONFIG_NAMESPACE
+              value: "default"
+            - name: security.oauth2.client.accessTokenUri
+              value: "<REDACTED>"
+            - name: security.oauth2.client.clientId
+              value: "<REDACTED>"
+            - name: security.oauth2.client.clientSecret
+              value: "<REDACTED>"
+            - name: COM_MICROSERVICE_AUTHENTICATION_JWT_KEY_STORE #KEYSTORE
+              value: "<REDACTED>"
+            - name: com.microservice.authentication.jwt.publicKeyStore #PUBLIC-KEYSTORE
+              value: "<REDACTED>"
+            - name: COM_MICROSERVICE_AUTHENTICATION_JWT_KEY_STORE_PASSWORD #KEYSTORE_PASSWORD
+              value: "<REDACTED>"
+            - name: COM_MICROSERVICE_AUTHENTICATION_JWT_KEY_ALIAS #KEYSTORE_ALIAS
+              value: "<REDACTED>"
+            - name: SPRING_CLOUD_KUBERNETES_DISCOVERY_ALL_NAMESPACES
+              value: "true"
+            - name: SPRING_CLOUD_DISCOVERY_CLIENT_HEALTH_INDICATOR_ENABLED
+              value: "false"
+          ports:
+            - containerPort: 9000
+          livenessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /monitoring/actuator/health/liveness
+              port: 9000
+            initialDelaySeconds: 1000
+            periodSeconds: 5
+          readinessProbe:
+              httpGet:
+                  scheme: HTTP
+                  path: /monitoring/actuator/health/readiness
+                  port: 9000
+              initialDelaySeconds: 1000
+              periodSeconds: 5
+      volumes:
+        - name: spendingbetter-jks
+          secret:
+            secretName: spendingbetter-jks
+        - name: spendingbetter-pub-key
+          secret:
+            secretName: spendingbetter-pub-key

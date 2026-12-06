@@ -1,0 +1,87 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: spring-petclinic-service
+  annotations:
+    cloud.google.com/app-protocols: '{"https-port":"HTTPS","http-port":"HTTP"}'
+  labels:
+    app: spring-petclinic-service
+    spring-boot: "true"
+spec:
+  ports:
+    - name: https-port
+      port: 8443
+    - name: http-port
+      port: 8080
+  selector:
+    app: spring-petclinic-service
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spring-petclinic-service
+spec:
+  selector:
+    matchLabels:
+      app: spring-petclinic-service
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: spring-petclinic-service
+        version: v2
+    spec:
+      containers:
+        - name: spring-petclinic-service
+          image: fielcapao/spring-petclinic:latest
+          resources:
+            requests:
+              memory: "512Mi"
+            limits:
+              memory: "1024Mi"
+          env:
+            - name: SPRING_CLOUD_BOOTSTRAP_ENABLED
+              value: "true"
+                #- name: JAVA_OPTS
+                #value: --enable-preview -Xss256K -Xms1M -XX:+UseSerialGC -Djava.compiler=none -XX:ReservedCodeCacheSize=2496k -XX:MaxDirectMemorySize=1M -Xms512m -Xmx1024m
+            - name: SERVER_PORT
+              value: "8080"
+            - name: OTEL_JAVA_GLOBAL_AUTOCONFIGURE_ENABLED
+              value: "true"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://opentelemetry-collector.default.svc.cluster.local:4318
+            - name: SPRING_PROFILES_ACTIVE
+              value: postgres
+            - name: ENDPOINT
+              value: http://go-service:3006/api/posts/{postId}                
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:postgresql://postgres:5432/ps_db
+            - name: SPRING_DATASOURCE_USERNAME
+              value: ps_user
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: "<REDACTED>"
+            - name: SERVER_SERVLET_CONTEXT_PATH
+              value: /spring-petclinic
+            - name: SPRING_CLOUD_KUBERNETES_ENABLED
+              value: "true"
+            - name: SPRING_CLOUD_KUBERNETES_CONFIG_NAMESPACE
+              value: "default"
+            - name: SPRING_APPLICATION_NAME
+              value: "spring-petclinic-service"
+          ports:
+            - containerPort: 8080
+          livenessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /spring-petclinic/actuator/health/liveness
+              port: 8080
+            initialDelaySeconds: 1000
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              scheme: HTTP
+              path: /spring-petclinic/actuator/health/readiness
+              port: 8080
+            initialDelaySeconds: 1000
+            periodSeconds: 5              
+            

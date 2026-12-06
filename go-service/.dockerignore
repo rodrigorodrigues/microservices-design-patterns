@@ -1,0 +1,3 @@
+# Not needed in the image build context
+README.md
+*.test

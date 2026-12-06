@@ -1,0 +1,156 @@
+# kotlin-service canary (version v5) for in-mesh callers. Copy of the live v4 Deployment (same image and env),
+# with its own Service so Traefik, which uses Service kotlin-service (version v4 only), never sends public traffic here.
+# Routed by the VirtualService in istio-kotlin-canary.yml. Contains the service env (credentials): keep this file 600.
+# Probes: a startupProbe instead of the v4 manifest's initialDelaySeconds: 1000 (startup takes ~70 s).
+# Placement: ubuntu, memory request = limit, maxSurge 0 (see the comments in the Deployment).
+# Remove: kubectl delete -f ~/k8s-files/kotlin-service-canary.yml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kotlin-service-v5
+  namespace: default
+  labels:
+    app: kotlin-service
+    version: v5
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kotlin-service
+      version: v5
+  template:
+    metadata:
+      labels:
+        app: kotlin-service
+        version: v5
+    spec:
+      containers:
+      - env:
+        - name: LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_CLOUD
+          value: trace
+        - name: SPRING_CLOUD_BOOTSTRAP_ENABLED
+          value: 'true'
+        - name: JAVA_OPTS
+          value: --enable-preview -Xss256K -Xms1M -XX:+UseSerialGC -Djava.compiler=none
+            -XX:ReservedCodeCacheSize=2496k -XX:MaxDirectMemorySize=1M -Xms256m -Xmx512m
+        - name: OTEL_JAVA_GLOBAL_AUTOCONFIGURE_ENABLED
+          value: 'true'
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://opentelemetry-collector.default.svc.cluster.local:4318
+        - name: OTEL_JAVAAGENT_DEBUG
+          value: 'true'
+        - name: OTEL_JAVAAGENT_ENABLED
+          value: 'true'
+        - name: OTEL_PROPAGATORS
+          value: tracecontext,b3
+        - name: OTEL_PROPAGATORS_ENABLED
+          value: 'true'
+        - name: SPRING_PROFILES_ACTIVE
+          value: prod
+        - name: SPRING_MONGODB_URI
+          value: "<REDACTED>"
+        - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
+          value: kafka:9092
+        - name: SPRING_KAFKA_CONSUMER_AUTO_OFFSET_RESET
+          value: latest
+        - name: SERVER_PORT
+          value: '9092'
+        - name: SPRING_MONGODB_DATABASE
+          value: test
+        - name: SPRING_CLOUD_CONSUL_ENABLED
+          value: 'false'
+        - name: OPENTRACING_JAEGER_UDP_SENDER_HOST
+          value: jaeger
+        - name: SPRING_CLOUD_KUBERNETES_CONFIG_NAMESPACE
+          value: default
+        - name: com.microservice.authentication.jwt.publicKeyStore
+          value: "<REDACTED>"
+        - name: COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_STORE_PASSWORD
+          value: "<REDACTED>"
+        - name: COM_MICROSERVICE_AUTHENTICATION_JWT_PUBLIC_KEY_ALIAS
+          value: spendingbetter
+        - name: LOGGING_LEVEL_COM_MICROSERVICE_KOTLIN
+          value: trace
+        - name: LOGGING_LEVEL_ORG_SPRINGFRAMEWORK_SECURITY
+          value: "<REDACTED>"
+        image: fielcapao/microservices-design-patterns-kotlin-service:latest
+        imagePullPolicy: Always
+        livenessProbe:
+          httpGet:
+            path: /actuator/health/liveness
+            port: 9092
+            scheme: HTTP
+          periodSeconds: 10
+          failureThreshold: 3
+          timeoutSeconds: 3
+        name: kotlin-service
+        ports:
+        - containerPort: 9092
+          protocol: TCP
+        readinessProbe:
+          httpGet:
+            path: /actuator/health/readiness
+            port: 9092
+            scheme: HTTP
+          periodSeconds: 5
+          failureThreshold: 3
+          timeoutSeconds: 3
+        resources:
+          requests:
+            memory: 512Mi
+          limits:
+            memory: 512Mi
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /etc/ssl_certs
+          name: spendingbetter-jks
+          readOnly: true
+        - mountPath: /etc/ssl_certs_pub
+          name: spendingbetter-pub-key
+          readOnly: true
+        startupProbe:
+          httpGet:
+            path: /actuator/health/readiness
+            port: 9092
+            scheme: HTTP
+          periodSeconds: 10
+          failureThreshold: 24
+          timeoutSeconds: 3
+      dnsPolicy: ClusterFirst
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - name: spendingbetter-jks
+        secret:
+          defaultMode: 420
+          secretName: spendingbetter-jks
+      - name: spendingbetter-pub-key
+        secret:
+          defaultMode: 420
+          secretName: spendingbetter-pub-key
+      nodeSelector:
+        kubernetes.io/hostname: ubuntu
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kotlin-service-v5
+  namespace: default
+  labels:
+    app: kotlin-service
+spec:
+  selector:
+    app: kotlin-service
+    version: v5
+  ports:
+  - name: http-port
+    port: 9092
+    targetPort: 9092

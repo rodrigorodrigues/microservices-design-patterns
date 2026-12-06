@@ -1,0 +1,56 @@
+apiVersion: security.istio.io/v1beta1
+kind: RequestAuthentication
+metadata:
+ name: kotlin-service-jwt
+ namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: kotlin-service
+  jwtRules:
+  - issuer: "https://spendingbetter.com"
+    jwksUri: "https://spendingbetter.com/oauth2/jwks"
+---
+apiVersion: security.istio.io/v1beta1
+kind: RequestAuthentication
+metadata:
+ name: person-service-jwt
+ namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: person-service
+  jwtRules:
+  - issuer: "https://spendingbetter.com"
+    jwksUri: "https://spendingbetter.com/oauth2/jwks"
+---
+---
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: require-jwt-person-service
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: person-service
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+       requestPrincipals: ["testing@secure.istio.io/testing@secure.istio.io", "admin@gmail.com", "https://spendingbetter.com/114130916476308038999"]
+---
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: require-jwt
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: kotlin-service
+  action: ALLOW
+  rules:
+  - from:
+    - source:
+       requestPrincipals: ["testing@secure.istio.io/testing@secure.istio.io", "admin@gmail.com", "https://spendingbetter.com/114130916476308038999"]

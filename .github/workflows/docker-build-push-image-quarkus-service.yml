@@ -77,7 +77,9 @@ jobs:
           file: ./quarkus-service/src/main/docker/Dockerfile.jvm
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: fielcapao/microservices-design-patterns-quarkus-service:latest
+          tags: |
+            fielcapao/microservices-design-patterns-quarkus-service:latest
+            fielcapao/microservices-design-patterns-quarkus-service:${{ github.sha }}
 
       - name: Image digest
         run: echo ${{ steps.docker_build.outputs.digest }}

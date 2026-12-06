@@ -1,0 +1,291 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka1
+  labels:
+    name: kafka1
+  namespace: default
+spec:
+  ports:
+    - port: 9092
+      name: kafka-port
+      protocol: TCP
+  selector:
+    app: kafka1
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka2
+  labels:
+    name: kafka2
+  namespace: default
+spec:
+  ports:
+    - port: 9092
+      name: kafka-port
+      protocol: TCP
+  selector:
+    app: kafka2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka3
+  labels:
+    name: kafka3
+  namespace: default
+spec:
+  ports:
+    - port: 9092
+      name: kafka-port
+      protocol: TCP
+  selector:
+    app: kafka3     
+---
+apiVersion: v1
+data:
+  SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+  SCHEMA_REGISTRY_KAFKA_BROKERS: kafka1:29092,kafka2:29092,kafka3:29092
+  SCHEMA_REGISTRY_HOST_NAME: schema-registry
+
+kind: ConfigMap
+metadata:
+  name: schema-registry-config
+  namespace: default
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: schema-registry
+  name: schema-registry
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: schema-registry
+  template:
+    metadata:
+      labels:
+        app: schema-registry
+    spec:
+      securityContext:
+        fsGroup: 1001
+        runAsUser: 1001
+      containers:
+        - image: bitnami/schema-registry
+          name: schema-registry
+          envFrom:
+            - configMapRef:
+                name: schema-registry-config
+          ports:
+            - containerPort: 8081
+          resources:
+            requests:
+              cpu: "1"
+              memory: "256Mi"
+            limits:
+              cpu: "1"
+              memory: "512Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app: schema-registry
+  name: schema-registry
+  namespace: default
+spec:
+  ports:
+    - port: 8081
+      protocol: TCP
+      targetPort: 8081
+  selector:
+    app: schema-registry
+---
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: kafka1
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: kafka1
+  template:
+    metadata:
+      labels:
+        app: kafka1
+    spec:
+      containers:
+        - name: kafka1
+          image: bitnamilegacy/kafka  #docker.io/bitnami/kafka:latest #apache/kafka #ligato/kafka-arm64 #wurstmeister/kafka
+          resources:
+            requests:
+              memory: "256Mi"
+            limits:
+              memory: "512Mi"
+          ports:
+            - name: kafka-port
+              containerPort: 9092
+              protocol: TCP
+          env:
+            - name: KAFKA_CLUSTER_ID
+              value: abcdefghijklmnopqrstuv
+            - name: KAFKA_NODE_ID
+              value: "1"
+            - name: KAFKA_ENABLE_KRAFT
+              value: "true"
+            - name: KAFKA_CFG_LISTENERS
+              value: "INTERNAL://kafka1:29092,CONTROLLER://kafka1:29093,EXTERNAL://0.0.0.0:9092"
+            - name: KAFKA_CFG_PROCESS_ROLES
+              value: "broker,controller"
+            - name: KAFKA_CFG_CONTROLLER_LISTENER_NAMES
+              value: "CONTROLLER"
+            - name: KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP
+              value: "<REDACTED>"
+            - name: KAFKA_ADVERTISED_LISTENERS
+              value: "INTERNAL://kafka1:29092,EXTERNAL://localhost:9092"
+            - name: KAFKA_CFG_CONTROLLER_QUORUM_VOTERS
+              value: "1@kafka1:29093,2@kafka2:29093,3@kafka3:29093"
+            - name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
+              value: "3"                
+            - name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR
+              value: "3"                
+            - name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR
+              value: "1"                
+            - name: KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS
+              value: "0"                
+            - name: KAFKA_NUM_PARTITIONS
+              value: "3"
+            - name: KAFKA_LOG4J_ROOT_LOGLEVEL
+              value: "DEBUG"
+            - name: KAFKA_LOG4J_LOGGERS
+              value: "kafka.controller=TRACE,kafka.request.logger=TRACE"
+---
+
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: kafka2
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: kafka2
+  template:
+    metadata:
+      labels:
+        app: kafka2
+    spec:
+      containers:
+        - name: kafka2
+          image: bitnamilegacy/kafka  #docker.io/bitnami/kafka:latest #apache/kafka #ligato/kafka-arm64 #wurstmeister/kafka
+          resources:
+            requests:
+              memory: "256Mi"
+            limits:
+              memory: "512Mi"
+          ports:
+            - name: kafka-port
+              containerPort: 9093
+              protocol: TCP
+          env:
+            - name: KAFKA_CLUSTER_ID
+              value: abcdefghijklmnopqrstuv
+            - name: KAFKA_NODE_ID
+              value: "2"
+            - name: KAFKA_ENABLE_KRAFT
+              value: "true"
+            - name: KAFKA_CFG_LISTENERS
+              value: "INTERNAL://kafka2:29092,CONTROLLER://kafka2:29093,EXTERNAL://0.0.0.0:9093"
+            - name: KAFKA_CFG_PROCESS_ROLES
+              value: "broker,controller"
+            - name: KAFKA_CFG_CONTROLLER_LISTENER_NAMES
+              value: "CONTROLLER"
+            - name: KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP
+              value: "<REDACTED>"
+            - name: KAFKA_ADVERTISED_LISTENERS
+              value: "INTERNAL://kafka2:29092,EXTERNAL://localhost:9093"
+            - name: KAFKA_CFG_CONTROLLER_QUORUM_VOTERS
+              value: "1@kafka1:29093,2@kafka2:29093,3@kafka3:29093"
+            - name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
+              value: "3"                
+            - name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR
+              value: "3"                
+            - name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR
+              value: "1"                
+            - name: KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS
+              value: "0"                
+            - name: KAFKA_NUM_PARTITIONS
+              value: "3"
+            - name: KAFKA_LOG4J_ROOT_LOGLEVEL
+              value: "DEBUG"
+            - name: KAFKA_LOG4J_LOGGERS
+              value: "kafka.controller=TRACE,kafka.request.logger=TRACE"
+---
+
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: kafka3
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: kafka3
+  template:
+    metadata:
+      labels:
+        app: kafka3
+    spec:
+      containers:
+        - name: kafka3
+          image: bitnamilegacy/kafka  #docker.io/bitnami/kafka:latest #apache/kafka #ligato/kafka-arm64 #wurstmeister/kafka
+          resources:
+            requests:
+              memory: "256Mi"
+            limits:
+              memory: "512Mi"
+          ports:
+            - name: kafka-port
+              containerPort: 9094
+              protocol: TCP
+          env:
+            - name: KAFKA_CLUSTER_ID
+              value: abcdefghijklmnopqrstuv
+            - name: KAFKA_NODE_ID
+              value: "1"
+            - name: KAFKA_ENABLE_KRAFT
+              value: "true"
+            - name: KAFKA_CFG_LISTENERS
+              value: "INTERNAL://kafka3:29092,CONTROLLER://kafka3:29093,EXTERNAL://0.0.0.0:9094"
+            - name: KAFKA_CFG_PROCESS_ROLES
+              value: "broker,controller"
+            - name: KAFKA_CFG_CONTROLLER_LISTENER_NAMES
+              value: "CONTROLLER"
+            - name: KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP
+              value: "<REDACTED>"
+            - name: KAFKA_ADVERTISED_LISTENERS
+              value: "INTERNAL://kafka3:29092,EXTERNAL://localhost:9094"
+            - name: KAFKA_CFG_CONTROLLER_QUORUM_VOTERS
+              value: "1@kafka1:29093,2@kafka2:29093,3@kafka3:29093"
+            - name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
+              value: "3"                
+            - name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR
+              value: "3"                
+            - name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR
+              value: "1"                
+            - name: KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS
+              value: "0"                
+            - name: KAFKA_NUM_PARTITIONS
+              value: "3"
+            - name: KAFKA_LOG4J_ROOT_LOGLEVEL
+              value: "DEBUG"
+            - name: KAFKA_LOG4J_LOGGERS
+              value: "kafka.controller=TRACE,kafka.request.logger=TRACE"
+---

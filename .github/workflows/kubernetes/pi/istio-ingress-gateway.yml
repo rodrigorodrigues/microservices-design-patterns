@@ -1,0 +1,59 @@
+# Istio ingress gateway behind Traefik: browser -> Traefik -> PingAccess -> Istio gateway -> mesh.
+# Routes: api-via-istio-gateway.yml.
+# The gateway is an Envoy with its own mesh identity, so its calls into the mesh use mTLS and Gateway API routing
+# (weights, header matches, timeouts) applies to real public requests. Only /api/tasks requests with the header
+# X-Mesh-Gateway: true take this path; everything else is unchanged.
+#
+# Rollback: kubectl delete -f ~/k8s-files/istio-ingress-gateway.yml
+apiVersion: v1
+kind: Namespace
+metadata: { name: istio-ingress }
+---
+# Deployment/Service overrides for the generated gateway: ubuntu node, small resources.
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: edge-gateway-params, namespace: istio-ingress }
+data:
+  deployment: |
+    spec:
+      replicas: 2   # every /api request goes through the gateway: one replica per node
+      template:
+        spec:
+          affinity:
+            nodeAffinity:   # node1 is small (1.8 GB)
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions: [{ key: kubernetes.io/hostname, operator: NotIn, values: [node1] }]
+            podAntiAffinity:   # spread over nodes when possible (preferred: a rollout or a node outage can still place both)
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  podAffinityTerm:
+                    labelSelector: { matchLabels: { gateway.networking.k8s.io/gateway-name: edge } }
+                    topologyKey: kubernetes.io/hostname
+          containers:
+            - name: istio-proxy
+              resources:
+                requests: { cpu: 20m, memory: 48Mi }
+                limits: { memory: 192Mi }
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: edge
+  namespace: istio-ingress
+  annotations:
+    # ClusterIP, not LoadBalancer: k3s ServiceLB would try to take ports 80/443 on every node, which Traefik owns.
+    networking.istio.io/service-type: ClusterIP
+spec:
+  gatewayClassName: istio
+  infrastructure:
+    parametersRef: { group: "", kind: ConfigMap, name: edge-gateway-params }
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
+      hostname: spendingbetter.com
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector: { matchLabels: { kubernetes.io/metadata.name: default } }

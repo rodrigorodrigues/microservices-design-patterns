@@ -1,0 +1,43 @@
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: demo
+provisioner: microk8s.io/hostpath
+reclaimPolicy: Delete
+volumeBindingMode: Immediate
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name:  demo-volume-claim
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: demo
+  resources:
+    requests:
+      storage: 500M
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    run: demo
+  name: demo
+spec:
+  volumes:
+    - name: demo-storage
+      persistentVolumeClaim:
+        claimName: demo-volume-claim
+  containers:
+  - args:
+    - sleep
+    - "3600"
+    image: busybox
+    name: demo
+    volumeMounts:
+      - mountPath: "/var/nfs/general/data/db"
+        name: demo-storage
+  dnsPolicy: ClusterFirst
+  restartPolicy: Never

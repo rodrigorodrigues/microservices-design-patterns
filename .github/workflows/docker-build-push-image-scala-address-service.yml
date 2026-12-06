@@ -17,12 +17,6 @@ env:
   GKE_CLUSTER: ${{ secrets.GKE_CLUSTER }}
   GKE_KEY: ${{ secrets.GKE_KEY }}
   IMAGE: scala-address-service
-  AWS_REGION: ${{ secrets.AWS_REGION }}
-  ECR_REPOSITORY: ${{ secrets.ECR_REPOSITORY }}
-  ECS_SERVICE: "scala-address-service"
-  ECS_CLUSTER: ${{ secrets.ECS_CLUSTER }}
-  ECS_TASK_DEFINITION: ".github/.aws/scala-address-service-task-definition.json"
-  CONTAINER_NAME: "scala-address-service"
   SPRING_DATA_MONGODB_URI: ${{ secrets.SPRING_DATA_MONGODB_URI }}
   COM_MICROSERVICE_AUTHENTICATION_JWT_KEY_VALUE: ${{ secrets.COM_MICROSERVICE_AUTHENTICATION_JWT_KEY_VALUE }}
 
@@ -91,16 +85,7 @@ jobs:
           push: true
           tags: |
             fielcapao/microservices-design-patterns-scala-address-service:latest
-            ${{ secrets.ECR_REPOSITORY }}/scala-address-service:latest
-            ${{ secrets.ECR_REPOSITORY }}/scala-address-service:${{ env.GITHUB_SHA }}
-
-      - name: Deploy Amazon ECS task definition
-        uses: aws-actions/amazon-ecs-deploy-task-definition@v1
-        with:
-          task-definition: ${{ env.ECS_TASK_DEFINITION }}
-          service: ${{ env.ECS_SERVICE }}
-          cluster: ${{ env.ECS_CLUSTER }}
-          wait-for-service-stability: true
+            fielcapao/microservices-design-patterns-scala-address-service:${{ github.sha }}
 
       - name: Image digest
         run: echo ${{ steps.docker_build.outputs.digest }}

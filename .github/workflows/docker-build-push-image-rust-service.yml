@@ -45,7 +45,9 @@ jobs:
           file: ./rust-service/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: fielcapao/microservices-design-patterns-rust-service:latest
+          tags: |
+            fielcapao/microservices-design-patterns-rust-service:latest
+            fielcapao/microservices-design-patterns-rust-service:${{ github.sha }}
           build-args: |
             GITHUB_SHA=$GITHUB_SHA
             GITHUB_REF=$GITHUB_REF

@@ -11,7 +11,6 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/hashicorp/consul/api"
 	"github.com/labstack/echo-contrib/echoprometheus"
-	"github.com/labstack/echo-contrib/jaegertracing"
 	echojwt "github.com/labstack/echo-jwt/v4"
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
@@ -21,6 +20,7 @@ import (
 	"go-service/posts-api/model"
 	"go-service/posts-api/rest"
 	"go-service/posts-api/util"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/labstack/echo/otelecho"
 	"gopkg.in/yaml.v2"
 	"io"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -37,7 +37,8 @@ var (
 
 	DefaultLoggerConfig = middleware.LoggerConfig{
 		Skipper: middleware.DefaultSkipper,
-		Format: `{"b3":"${header:b3}","uber-trace-id":"${header:uber-trace-id}","X-B3-TraceId":"${header:X-B3-TraceId}","X-B3-SpanId":"${header:X-B3-SpanId}","time":"${time_rfc3339_nano}","id":"${id}","remote_ip":"${remote_ip}",` +
+		// requestId: set by util.RequestID (same id as the Java services); traceparent: W3C trace context from the mesh
+		Format: `{"requestId":"${header:requestId}","traceparent":"${header:traceparent}","b3":"${header:b3}","uber-trace-id":"${header:uber-trace-id}","X-B3-TraceId":"${header:X-B3-TraceId}","X-B3-SpanId":"${header:X-B3-SpanId}","time":"${time_rfc3339_nano}","id":"${id}","remote_ip":"${remote_ip}",` +
 			`"host":"${host}","method":"${method}","uri":"${uri}","user_agent":"${user_agent}",` +
 			`"status":${status},"error":"${error}","latency":${latency},"latency_human":"${latency_human}"` +
 			`,"bytes_in":${bytes_in},"bytes_out":${bytes_out}}` + "\n",
@@ -206,7 +207,7 @@ func processJwt(config *api.Client) echo.MiddlewareFunc {
 	middlewareObj := echojwt.JWT([]byte("secret"))
 	profile := util.GetEnv("SPRING_PROFILES_ACTIVE")
 	if strings.Contains(profile, "jwks") {
-		issuers := map[string]string{"http://localhost:8080": "http://localhost:8080/.well-known/jwks.json", "https://spendingbetter.com": "https://spendingbetter.com/.well-known/jwks.json"}
+		issuers := map[string]string{"http://localhost:8080": "http://localhost:8080/.well-known/jwks.json", "https://spendingbetter.com": "https://spendingbetter.com/oauth2/jwks"}
 
 		funcK := func(token *jwt.Token) (interface{}, error) {
 			issuer, err := token.Claims.GetIssuer()
@@ -282,7 +283,8 @@ func urlSkipper(c echo.Context) bool {
 // @BasePath /api
 func processRestApi(middlewareObj echo.MiddlewareFunc) {
 	// Middleware
-	e.Use(middleware.Recover(),
+	e.Use(util.RequestID(), // first: the access log and downstream calls (GetTasksApi copies the headers) carry it
+		middleware.Recover(),
 		middleware.LoggerWithConfig(DefaultLoggerConfig))
 	//middleware.CSRF())
 
@@ -313,9 +315,10 @@ func main() {
 		rest.CreateDefaultPosts()
 	}
 
-	// Enable tracing middleware
-	c := jaegertracing.New(e, urlSkipper)
-	defer c.Close()
+	// Tracing: OpenTelemetry, continuing the caller's trace (W3C traceparent) - see tracing.go
+	shutdown := initTracing(context.Background())
+	defer shutdown(context.Background())
+	e.Use(otelecho.Middleware("go-service", otelecho.WithSkipper(urlSkipper)))
 
 	// Start server
 	e.Logger.Fatal(e.Start(":" + util.GetEnv("SERVER_PORT")))

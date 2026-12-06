@@ -1,0 +1,41 @@
+# Egress control lab (item 7.4): pods in egress-lab may only call services in the mesh registry and the external
+# hosts declared with ServiceEntry (outboundTrafficPolicy REGISTRY_ONLY). The mesh default stays ALLOW_ANY, so no
+# other namespace is affected: in default, REGISTRY_ONLY would cut every service off from MongoDB Atlas until each
+# external host had a ServiceEntry.
+#
+# Remove: kubectl delete namespace egress-lab
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: egress-lab
+  labels: { istio-injection: enabled }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: client, namespace: egress-lab }
+spec:
+  nodeSelector: { kubernetes.io/hostname: node4 }
+  containers:
+    - name: client
+      image: curlimages/curl:8.11.1
+      command: ["sleep", "86400"]
+      resources: { requests: { cpu: 5m, memory: 8Mi }, limits: { memory: 64Mi } }
+---
+# Namespace-wide sidecar config: only known destinations (mesh services + ServiceEntries); anything else goes to
+# Envoy BlackHoleCluster.
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata: { name: default, namespace: egress-lab }
+spec:
+  outboundTrafficPolicy: { mode: REGISTRY_ONLY }
+---
+# Allow-list entry: api.github.com over HTTPS. exportTo "." keeps it visible to this namespace only.
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata: { name: github-api, namespace: egress-lab }
+spec:
+  hosts: [api.github.com]
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports: [{ number: 443, name: tls, protocol: TLS }]
+  exportTo: ["."]

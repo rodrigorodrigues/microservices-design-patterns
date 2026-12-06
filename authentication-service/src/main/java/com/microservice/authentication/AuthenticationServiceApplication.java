@@ -26,6 +26,7 @@ import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.OctetSequenceKey;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
@@ -55,6 +56,7 @@ import org.springframework.context.ApplicationContextAware;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ImportRuntimeHints;
 import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -174,8 +176,11 @@ public class AuthenticationServiceApplication implements ApplicationContextAware
         } else {
             KeyPair keyPair = applicationContext.getBean(KeyPair.class);
 
+            // Same key and kid as /oauth2/jwks (rsaJwkSource); NimbusJwtEncoder copies the kid into the token header.
+            // Without it tokens carry no kid, and clients that look keys up by kid (e.g. Grafana's JWT login) find none.
             JWK jwk = new RSAKey.Builder((RSAPublicKey) keyPair.getPublic())
                 .privateKey(keyPair.getPrivate())
+                .keyID(properties.getKid())
                 .build();
             JWKSource<SecurityContext> jwks = new ImmutableJWKSet<>(new JWKSet(jwk));
             return new NimbusJwtEncoder(jwks);
@@ -197,6 +202,22 @@ public class AuthenticationServiceApplication implements ApplicationContextAware
         JWKSet jwkSet = new JWKSet(octetKey);
 
         return (jwkSelector, context) -> jwkSelector.select(jwkSet);
+    }
+
+    // Prod (RS256): the authorization server publishes this key at /oauth2/jwks and signs /oauth2/token tokens with it,
+    // the same key and kid as the login tokens, instead of a random key Spring Authorization Server would generate on every start.
+    @Profile("prod")
+    @Bean
+    @ConditionalOnMissingBean
+    public JWKSource<SecurityContext> rsaJwkSource(KeyPair keyPair, AuthenticationProperties properties) {
+        // alg/use published too: some clients (rust-service's jwks crate) reject a key without "alg"
+        JWK jwk = new RSAKey.Builder((RSAPublicKey) keyPair.getPublic())
+            .privateKey(keyPair.getPrivate())
+            .keyID(properties.getKid())
+            .algorithm(JWSAlgorithm.RS256)
+            .keyUse(KeyUse.SIGNATURE)
+            .build();
+        return new ImmutableJWKSet<>(new JWKSet(jwk));
     }
 
     @Bean

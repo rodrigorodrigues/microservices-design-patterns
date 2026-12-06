@@ -1,0 +1,115 @@
+# Retries and fault injection at the Istio ingress gateway (item 7, step 2).
+#
+# The Gateway API standard channel (v1.6.3 here, CRDs managed by k3s) has no HTTPRoute retries and no fault
+# injection, so this uses Istio's own APIs on the same edge-istio gateway pods, on a second port (8080):
+#   classic Gateway (port 8080) + VirtualService (routes, retries, faults) + Service edge-istio-classic.
+# Traefik sends /api/tasks requests with X-Mesh-Gateway: classic here (PingAccess still checks first).
+#
+# To have real failures for the retries to hide, v5's own sidecar returns 503 for 30% of requests (EnvoyFilter
+# kotlin-v5-flaky): a "bad release". Faults injected by the gateway itself (X-Chaos) happen before routing and are
+# never retried, by design.
+#
+# Rollback: kubectl delete -f ~/k8s-files/istio-gateway-resilience.yml
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata: { name: edge-classic, namespace: istio-ingress }
+spec:
+  selector: { gateway.networking.k8s.io/gateway-name: edge }   # the pods created for the Gateway API Gateway "edge"
+  servers:
+    - port: { number: 8080, name: http-classic, protocol: HTTP }
+      hosts: [spendingbetter.com]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: edge-istio-classic, namespace: istio-ingress }
+spec:
+  selector: { gateway.networking.k8s.io/gateway-name: edge }
+  ports: [{ name: http-classic, port: 8080, targetPort: 8080 }]
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata: { name: tasks-resilience, namespace: istio-ingress }
+spec:
+  hosts: [spendingbetter.com]
+  gateways: [istio-ingress/edge-classic]
+  http:
+    # Gateway fault injection: 50% answered 503 by the gateway itself (response flag FI), never reaching the service.
+    - name: chaos-abort
+      match: [{ uri: { prefix: /api/tasks }, headers: { x-chaos: { exact: abort } } }]
+      fault: { abort: { percentage: { value: 50 }, httpStatus: 503 } }
+      route: [{ destination: { host: kotlin-service.default.svc.cluster.local, port: { number: 9092 } } }]
+      headers: { response: { add: { x-served-via: istio-gateway-classic, x-kotlin-version: v4 } } }
+    # Gateway fault injection: every request delayed 2s before it is forwarded.
+    - name: chaos-delay
+      match: [{ uri: { prefix: /api/tasks }, headers: { x-chaos: { exact: delay } } }]
+      fault: { delay: { percentage: { value: 100 }, fixedDelay: 2s } }
+      route: [{ destination: { host: kotlin-service.default.svc.cluster.local, port: { number: 9092 } } }]
+      headers: { response: { add: { x-served-via: istio-gateway-classic, x-kotlin-version: v4 } } }
+    # The flaky canary without retries: about 30% 503.
+    - name: canary-no-retry
+      match: [{ uri: { prefix: /api/tasks }, headers: { x-canary: { exact: "true" }, x-retry: { exact: "off" } } }]
+      retries: { attempts: 0 }
+      route: [{ destination: { host: kotlin-service-v5.default.svc.cluster.local, port: { number: 9092 } } }]
+      headers: { response: { add: { x-served-via: istio-gateway-classic, x-kotlin-version: v5 } } }
+    # The flaky canary with retries: up to 3 more attempts on 5xx, each with its own 2s budget.
+    - name: canary-retry
+      match: [{ uri: { prefix: /api/tasks }, headers: { x-canary: { exact: "true" } } }]
+      retries: { attempts: 3, perTryTimeout: 2s, retryOn: "5xx,reset,connect-failure" }
+      timeout: 10s
+      route: [{ destination: { host: kotlin-service-v5.default.svc.cluster.local, port: { number: 9092 } } }]
+      headers: { response: { add: { x-served-via: istio-gateway-classic, x-kotlin-version: v5 } } }
+    # Everyone else: 90/10 with retries.
+    - name: default
+      match: [{ uri: { prefix: /api/tasks } }]
+      retries: { attempts: 3, perTryTimeout: 2s, retryOn: "5xx,reset,connect-failure" }
+      timeout: 10s
+      route:
+        - destination: { host: kotlin-service.default.svc.cluster.local, port: { number: 9092 } }
+          weight: 90
+          headers: { response: { add: { x-served-via: istio-gateway-classic, x-kotlin-version: v4 } } }
+        - destination: { host: kotlin-service-v5.default.svc.cluster.local, port: { number: 9092 } }
+          weight: 10
+          headers: { response: { add: { x-served-via: istio-gateway-classic, x-kotlin-version: v5 } } }
+---
+# The "bad release": v5's sidecar answers 503 for 30% of inbound requests. Health probes go to the sidecar agent
+# (port 15020), not through this listener, so v5 stays Ready.
+apiVersion: networking.istio.io/v1alpha3
+kind: EnvoyFilter
+metadata: { name: kotlin-v5-flaky, namespace: default }
+spec:
+  workloadSelector: { labels: { app: kotlin-service, version: v5 } }
+  configPatches:
+    - applyTo: HTTP_FILTER
+      match:
+        context: SIDECAR_INBOUND
+        listener:
+          filterChain:
+            filter:
+              name: envoy.filters.network.http_connection_manager
+              subFilter: { name: envoy.filters.http.router }
+      patch:
+        operation: INSERT_BEFORE
+        value:
+          name: envoy.filters.http.fault
+          typed_config:
+            "@type": type.googleapis.com/envoy.extensions.filters.http.fault.v3.HTTPFault
+            abort:
+              http_status: 503
+              percentage: { numerator: 30, denominator: HUNDRED }
+---
+# Opt-in public path to the classic listener: X-Mesh-Gateway: classic (PingAccess still checks first).
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: tasks-via-istio-gateway-classic
+  namespace: default
+  annotations: { kubernetes.io/ingress.class: traefik }
+spec:
+  entryPoints: [websecure]
+  tls: { secretName: ingress-tls-cert }
+  routes:
+    - kind: Rule
+      match: Host(`spendingbetter.com`) && PathPrefix(`/api/tasks`) && Headers(`X-Mesh-Gateway`, `classic`)
+      priority: 1250
+      middlewares: [{ name: pingaccess-auth }]
+      services: [{ kind: Service, name: edge-istio-classic, namespace: istio-ingress, port: 8080 }]

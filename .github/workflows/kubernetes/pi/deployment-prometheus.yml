@@ -1,0 +1,72 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: prometheus-persistent-storage
+    #labels:
+    #vol: prometheus-storage
+spec:
+  accessModes:
+    - ReadWriteOnce
+      #volumeMode: Filesystem
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  labels:
+    app: prometheus
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: prometheus
+  template:
+    metadata:
+      labels:
+        app: prometheus
+    spec:
+      containers:
+        - name: prometheus
+          image: prom/prometheus
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+          volumeMounts:
+            - name: prometheus-persistent-storage
+              mountPath: /data #/etc/prometheus_data/
+            - name: prometheus-configmap
+              mountPath: "/etc/prometheus"
+              readOnly: true
+          ports:
+            - containerPort: 9090
+          args: ["--config.file=/etc/prometheus/prometheus.yml", "--web.route-prefix=/prometheus", "--storage.tsdb.path='/data/"] #"--web.external-url=https://spendingbetter.com/prometheus"]
+      volumes:
+        - name: prometheus-persistent-storage
+          persistentVolumeClaim:
+            claimName: prometheus-persistent-storage              
+        - name: prometheus-configmap
+          configMap:
+            name: prometheus
+            items:
+              - key: prometheus-prod.yml
+                path: prometheus.yml
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  labels:
+    app: prometheus
+spec:
+  ports:
+    - port: 9090
+  selector:
+    app: prometheus
